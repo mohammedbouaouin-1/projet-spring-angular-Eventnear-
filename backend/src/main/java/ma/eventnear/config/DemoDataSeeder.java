@@ -311,34 +311,34 @@ public class DemoDataSeeder implements CommandLineRunner {
 
             ensureDemoReviews("palais.zellige@demo.eventnear.ma", fes, mariage, List.of(
                     new DemoReview(revOrg1, "Mariage Amine & Houda", 42, (short) 5,
-                            "Salle lumineuse, zellige impeccable et équipe très réactive du début à la fin de la soirée. Le parking surveillé a vraiment facilité l'accueil des invités."),
+                            "On a fêté notre mariage ici le mois dernier et tout s'est super bien passé. La salle est belle, bien climatisée, et le parking surveillé a vraiment aidé nos invités venus de loin."),
                     new DemoReview(revOrg2, "Fiançailles Nadia & Karim", 28, (short) 5,
-                            "Excellente acoustique et climatisation efficace malgré 260 convives. Karim a respecté chaque engagement du devis sans surprise."),
+                            "On était presque 260 personnes et on ne s'est jamais sentis à l'étroit. Karim a été disponible avant et pendant la soirée, tout ce qu'on avait convenu sur le devis a été respecté."),
                     new DemoReview(revOrg3, "Réception famille El Idrissi", 16, (short) 4,
-                            "Très belle salle sur la route d'Imouzzer, loge mariés confortable et accès simple. Un léger délai lors de l'installation initiale vite rattrapé.")
+                            "Très belle salle sur la route d'Imouzzer, facile à trouver et la loge mariés est spacieuse. Petit retard au début pour la mise en place mais l'équipe a vite rattrapé le coup.")
             ));
 
             ensureDemoReviews("dar.elkaram@demo.eventnear.ma", fes, mariage, List.of(
                     new DemoReview(revOrg1, "Dîner Mariage Benjelloun", 50, (short) 5,
-                            "Pastilla au poulet et méchoui servis chauds à l'heure exacte pour 220 invités. Le personnel en salle était discret, souriant et irréprochable."),
+                            "Tout est arrivé chaud à table pour nos 220 invités, la pastilla au poulet et le méchoui étaient vraiment réussis. Les serveurs étaient rapides et très polis avec les familles."),
                     new DemoReview(revOrg2, "Réception Kettani", 24, (short) 5,
-                            "Qualité constante de l'accueil au thé final. Les pâtisseries marocaines fines ont fait l'unanimité auprès de toute la famille."),
+                            "Très bon accueil dès la dégustation. Le soir du mariage, le service du thé et des gâteaux a beaucoup plu à nos parents et à nos invités, on n'a eu que des compliments."),
                     new DemoReview(revOrg3, "Dîner Anniversaire Fès", 12, (short) 5,
-                            "Devis clair en dirhams par invité, dégustation sérieuse en amont et présentation soignée des tables.")
+                            "On avait fait une dégustation deux semaines avant pour ajuster le menu et le tarif par personne était clair dès le départ. Le jour J, les tables étaient super bien dressées et tout le monde s'est régalé.")
             ));
 
             ensureDemoReviews("dj.atlas@demo.eventnear.ma", fes, mariage, List.of(
                     new DemoReview(revOrg1, "Soirée Mariage Amine", 36, (short) 5,
-                            "Transitions fluides entre chaabi, orientale et musique internationale. L'éclairage scénique a immédiatement transformé la salle."),
+                            "Mehdi a mis une super ambiance jusqu'à la fin de la soirée, en passant du chaabi à l'oriental puis aux sons plus récents au bon moment. Les lumières ont vraiment habillé la salle."),
                     new DemoReview(revOrg2, "Fiançailles Ville Nouvelle", 19, (short) 4,
-                            "Très bonne lecture de la piste et matériel propre. Ponctuel pour les balances avant l'arrivée des familles.")
+                            "Installé bien avant l'arrivée des premiers invités pour tester le son. Il a bien suivi nos demandes de morceaux, la piste ne s'est presque jamais vidée.")
             ));
 
             ensureDemoReviews("studio.lumiere@demo.eventnear.ma", fes, mariage, List.of(
                     new DemoReview(revOrg1, "Reportage Mariage Fès", 33, (short) 5,
-                            "Équipe discrète qui capture les moments authentiques sans jamais interrompre la réception. Les photos retouchées et le film 4K sont superbes."),
+                            "Yasmine et son équipe nous ont mis à l'aise dès les préparatifs. Ils se font oublier pendant la soirée et les photos qu'on a reçues sont naturelles, sans poses forcées."),
                     new DemoReview(revOrg3, "Cérémonie El Idrissi", 14, (short) 4,
-                            "Galerie privée livrée rapidement avec un très bon rendu des lumières de soirée.")
+                            "On a reçu le lien de la galerie plus vite que prévu. Les photos de nuit dans la salle rendent vraiment bien, merci encore à l'équipe.")
             ));
         }
 

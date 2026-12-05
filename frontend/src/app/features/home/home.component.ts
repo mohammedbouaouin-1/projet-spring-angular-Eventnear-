@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ReferentialService } from '../../core/services/referential.service';
 import { ProfessionalService } from '../../core/services/professional.service';
@@ -7,14 +8,18 @@ import { Category } from '../../core/models/referential.models';
 import { ProfessionalCard, ReviewItem } from '../../core/models/professional.models';
 import { ProCardComponent } from '../../shared/components/pro-card.component';
 import { RevealOnScrollDirective } from '../../shared/directives/reveal-on-scroll.directive';
-import { categoryImage } from '../../core/utils/formatters';
+import { categoryImage, getInitials } from '../../core/utils/formatters';
 
-interface FeaturedQuote {
+interface FeaturedReview {
+  id: number;
   comment: string;
   author: string;
   rating: number;
+  createdAt: string;
   professionalId: number;
   professionalName: string;
+  cityName: string;
+  coverImage: string | null;
 }
 
 @Component({
@@ -181,16 +186,61 @@ interface FeaturedQuote {
       </section>
     }
 
-    @if (featuredQuote(); as q) {
-      <section class="section quote-section" appReveal>
-        <div class="container quote-inner">
-          <span class="quote-mark" aria-hidden="true">«</span>
-          <blockquote>{{ q.comment }}</blockquote>
-          <div class="quote-meta">
-            <strong>{{ q.author }}</strong>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>Avis vérifié {{ q.rating }}/5 sur</span>
-            <a [routerLink]="['/professionals', q.professionalId]">{{ q.professionalName }}</a>
+    @if (featuredReviews().length > 0) {
+      <section class="section reviews-section" appReveal>
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Ils ont organisé leur événement ici</h2>
+              <p class="section-sub">Avis publiés après une prestation confirmée sur la plateforme.</p>
+            </div>
+            <a routerLink="/professionals" class="section-link">Voir les prestataires</a>
+          </div>
+
+          <div class="reviews-grid">
+            @for (r of featuredReviews(); track r.id) {
+              <article class="card review-card">
+                <div class="review-top">
+                  <div class="review-stars" [attr.aria-label]="'Note ' + r.rating + ' sur 5'">
+                    @for (n of starScale; track n) {
+                      <svg
+                        class="star"
+                        [class.filled]="n <= r.rating"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2z" />
+                      </svg>
+                    }
+                  </div>
+                  <span class="review-date">{{ formatReviewDate(r.createdAt) }}</span>
+                </div>
+
+                <p class="review-body">{{ r.comment }}</p>
+
+                <footer class="review-foot">
+                  <div class="review-author">
+                    <span class="author-avatar" aria-hidden="true">{{ getInitials(r.author) }}</span>
+                    <div>
+                      <strong>{{ r.author }}</strong>
+                      <span class="author-city">{{ r.cityName }}</span>
+                    </div>
+                  </div>
+
+                  <a [routerLink]="['/professionals', r.professionalId]" class="review-pro">
+                    @if (r.coverImage) {
+                      <img [src]="r.coverImage" [alt]="r.professionalName" width="32" height="32" loading="lazy" />
+                    } @else {
+                      <span class="review-pro-fallback" aria-hidden="true">{{ getInitials(r.professionalName) }}</span>
+                    }
+                    <span>{{ r.professionalName }}</span>
+                  </a>
+                </footer>
+              </article>
+            }
           </div>
         </div>
       </section>
@@ -346,27 +396,55 @@ interface FeaturedQuote {
 
     .pro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 1.2rem; }
 
-    .quote-section { padding: 4.25rem 0; }
-    .quote-inner { max-width: 780px; text-align: center; }
-    .quote-mark {
-      display: block; font-family: 'Plus Jakarta Sans', sans-serif;
-      font-size: 3rem; line-height: 0.8; color: var(--sand); margin-bottom: 0.85rem;
+    .reviews-section { padding: 2.25rem 0 3.25rem; }
+    .reviews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+    .review-card {
+      display: flex; flex-direction: column; justify-content: space-between;
+      gap: 1.15rem; padding: 1.45rem;
     }
-    .quote-inner blockquote {
-      margin: 0 0 1.25rem;
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      font-size: clamp(1.22rem, 2.3vw, 1.62rem);
-      font-weight: 600; line-height: 1.48; letter-spacing: -0.015em;
-      color: var(--heading);
+    .review-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
     }
-    .quote-meta {
-      display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap;
-      gap: 0.45rem; font-size: 0.88rem; color: var(--muted);
+    .review-stars { display: inline-flex; align-items: center; gap: 0.2rem; }
+    .review-stars .star { color: var(--border); }
+    .review-stars .star.filled { color: var(--sand); }
+    .review-date { font-size: 0.8rem; color: var(--muted); text-transform: capitalize; }
+    .review-body {
+      margin: 0; font-size: 0.94rem; line-height: 1.65; color: var(--text); flex: 1;
     }
-    .quote-meta strong { color: var(--heading); }
-    .quote-meta .sep { opacity: 0.45; }
-    .quote-meta a { color: var(--teal-dark); font-weight: 600; }
-    .quote-meta a:hover { text-decoration: underline; }
+    .review-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding-top: 0.95rem; border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .review-author { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+    .author-avatar {
+      width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--teal-soft); color: var(--teal-dark);
+      font-weight: 700; font-size: 0.8rem;
+    }
+    .review-author strong { display: block; font-size: 0.88rem; color: var(--heading); line-height: 1.25; }
+    .author-city { display: block; font-size: 0.78rem; color: var(--muted); }
+    .review-pro {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      padding: 0.28rem 0.65rem 0.28rem 0.3rem; border-radius: 999px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      font-size: 0.8rem; font-weight: 600; color: var(--heading);
+      transition: border-color 0.18s ease, color 0.18s ease;
+      max-width: 100%;
+    }
+    .review-pro:hover { border-color: var(--teal); color: var(--teal-dark); }
+    .review-pro img,
+    .review-pro-fallback {
+      width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+    }
+    .review-pro-fallback {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--sand-soft); color: var(--sand-dark); font-size: 0.68rem; font-weight: 700;
+    }
+    .review-pro span {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
 
     .cta-wrap { padding-top: 0.5rem; padding-bottom: 4.5rem; }
     .cta-banner {
@@ -396,6 +474,7 @@ interface FeaturedQuote {
       .hero-bottom { flex-direction: column; align-items: flex-start; gap: 1.25rem; }
       .carousel-dots { width: 100%; }
       .slide-pill { flex: 1; min-width: 0; }
+      .reviews-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 560px) {
       .hero-stage { height: 420px; }
@@ -417,7 +496,9 @@ export class HomeComponent implements OnInit {
   protected readonly verifiedCount = computed(
     () => this.allPros().filter((p) => p.verificationStatus === 'VERIFIED').length
   );
-  protected readonly featuredQuote = signal<FeaturedQuote | null>(null);
+  protected readonly featuredReviews = signal<FeaturedReview[]>([]);
+  protected readonly starScale = [1, 2, 3, 4, 5] as const;
+  private readonly reviewDateFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
   protected readonly loadingCats = signal(true);
   protected readonly loadingPros = signal(true);
   protected readonly loadError = signal(false);
@@ -444,6 +525,7 @@ export class HomeComponent implements OnInit {
   private slideTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly categoryImage = categoryImage;
+  readonly getInitials = getInitials;
 
   ngOnInit(): void {
     this.loadCatalog();
@@ -471,10 +553,7 @@ export class HomeComponent implements OnInit {
       next: (list) => {
         this.allPros.set(list);
         this.loadingPros.set(false);
-        const topRated = list.find((p) => p.reviewCount > 0);
-        if (topRated) {
-          this.loadRealQuote(topRated.id);
-        }
+        this.loadFeaturedReviews(list);
       },
       error: () => {
         this.loadingPros.set(false);
@@ -488,22 +567,49 @@ export class HomeComponent implements OnInit {
     return total === 8 && index >= 6;
   }
 
-  private loadRealQuote(proId: number): void {
-    this.proService.getPublicDetail(proId).subscribe({
-      next: (detail) => {
-        const best: ReviewItem | undefined = detail.reviews
+  formatReviewDate(iso: string): string {
+    const parsed = new Date(iso);
+    return Number.isNaN(parsed.getTime()) ? '' : this.reviewDateFormatter.format(parsed);
+  }
+
+  private loadFeaturedReviews(list: ProfessionalCard[]): void {
+    const candidates = list.filter((p) => p.reviewCount > 0).slice(0, 3);
+    if (candidates.length === 0) return;
+
+    forkJoin(
+      candidates.map((p) => this.proService.getPublicDetail(p.id).pipe(catchError(() => of(null))))
+    ).subscribe((details) => {
+      const usedAuthors = new Set<string>();
+      const collected: FeaturedReview[] = [];
+
+      details.forEach((detail, idx) => {
+        if (!detail) return;
+        const valid = detail.reviews
           .filter((r) => r.comment && r.comment.trim().length > 20)
-          .sort((a, b) => b.rating - a.rating)[0];
-        if (!best?.comment) return;
-        this.featuredQuote.set({
-          comment: best.comment,
-          author: best.organizerName,
-          rating: best.rating,
+          .sort((a, b) => b.rating - a.rating);
+        const picked: ReviewItem | undefined =
+          valid.find((r) => !usedAuthors.has(r.organizerName)) ?? valid[0];
+        if (!picked?.comment) return;
+
+        usedAuthors.add(picked.organizerName);
+        const card = candidates[idx];
+        const fallbackImg = detail.services.flatMap((s) => s.images)[0]?.imageUrl ?? null;
+        const coverImage = this.proService.resolveImageUrl(card.coverImageUrl ?? fallbackImg);
+
+        collected.push({
+          id: picked.id,
+          comment: picked.comment,
+          author: picked.organizerName,
+          rating: picked.rating,
+          createdAt: picked.createdAt,
           professionalId: detail.id,
-          professionalName: detail.businessName
+          professionalName: detail.businessName,
+          cityName: detail.primaryCityName,
+          coverImage
         });
-      },
-      error: () => {}
+      });
+
+      this.featuredReviews.set(collected);
     });
   }
 
