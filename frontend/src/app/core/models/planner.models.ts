@@ -76,7 +76,6 @@ export interface BudgetSummary {
   totalBudget: number;
   confirmedAmount: number;
   pendingAmount: number;
-  estimatedPendingProposalsMin: number;
   remainingBudget: number;
   usedPercentage: number;
   overBudget: boolean;

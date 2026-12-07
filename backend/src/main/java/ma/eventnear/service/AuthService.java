@@ -24,12 +24,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -113,33 +109,23 @@ public class AuthService {
     @Transactional
     public void requestPasswordReset(ForgotPasswordRequest request) {
         Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(request.email().trim());
-        if (optionalUser.isEmpty()) {
+        if (optionalUser.isEmpty() || !Boolean.TRUE.equals(optionalUser.get().getActive())) {
             return;
         }
 
         User user = optionalUser.get();
-        if (!Boolean.TRUE.equals(user.getActive())) {
-            return;
-        }
-
-        Instant now = Instant.now();
-        List<PasswordResetToken> previousTokens = resetTokenRepository.findByUserIdAndUsedAtIsNull(user.getId());
-        for (PasswordResetToken existing : previousTokens) {
-            existing.setUsedAt(now);
-        }
-
-        String rawToken = UUID.randomUUID().toString().replace("-", "");
+        String resetCode = UUID.randomUUID().toString();
         resetTokenRepository.save(PasswordResetToken.builder()
                 .user(user)
-                .tokenHash(sha256(rawToken))
-                .expiresAt(now.plus(30, ChronoUnit.MINUTES))
+                .tokenHash(resetCode)
+                .expiresAt(Instant.now().plus(30, ChronoUnit.MINUTES))
                 .build());
-        log.debug("Token de réinitialisation généré pour {} (expiration 30 min)", user.getEmail());
+        log.debug("Code de réinitialisation généré pour {}", user.getEmail());
     }
 
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
-        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(sha256(request.token().trim()))
+        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(request.token().trim())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Code de réinitialisation invalide"));
 
         if (resetToken.getUsedAt() != null || resetToken.getExpiresAt().isBefore(Instant.now())) {
@@ -147,28 +133,10 @@ public class AuthService {
         }
 
         User user = resetToken.getUser();
-        if (!Boolean.TRUE.equals(user.getActive())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Compte désactivé");
-        }
-
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
 
         resetToken.setUsedAt(Instant.now());
         resetTokenRepository.save(resetToken);
-    }
-
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

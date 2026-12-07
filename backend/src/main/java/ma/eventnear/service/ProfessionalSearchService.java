@@ -22,12 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,10 +33,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ProfessionalSearchService {
-
-    private static final double BUDGET_TOLERANCE = 0.20;
-    private static final double PRIOR_REVIEW_COUNT = 3.0;
-    private static final double PRIOR_AVERAGE_RATING = 3.5;
 
     private final ProfessionalProfileRepository profileRepository;
     private final ServiceOfferingRepository serviceRepository;
@@ -87,8 +80,7 @@ public class ProfessionalSearchService {
                 continue;
             }
 
-            int score = computeRelevanceScore(profile, matchingServices, activeServices, cityId, maxBudget, eventDate);
-            results.add(toCard(profile, matchingServices, activeServices, score));
+            results.add(buildCard(profile, matchingServices, activeServices));
         }
 
         sortResults(results, sortBy);
@@ -126,104 +118,18 @@ public class ProfessionalSearchService {
 
     public ProfessionalCardResponse toCard(ProfessionalProfile profile) {
         List<ServiceOffering> activeServices = getActiveServices(profile);
-        int score = computeRelevanceScore(profile, activeServices, activeServices, null, null, null);
-        return toCard(profile, activeServices, activeServices, score);
+        return buildCard(profile, activeServices, activeServices);
     }
 
-    private int computeRelevanceScore(
-            ProfessionalProfile profile,
-            List<ServiceOffering> matchingServices,
-            List<ServiceOffering> allActiveServices,
-            Long cityId,
-            BigDecimal maxBudget,
-            LocalDate eventDate
-    ) {
-        double total = computeGeoScore(profile, cityId)
-                + computeBudgetScore(matchingServices, maxBudget)
-                + computeAvailabilityScore(eventDate)
-                + computeRatingScore(profile)
-                + computeQualityScore(profile, allActiveServices);
-        return (int) Math.min(100, Math.round(total));
-    }
-
-    private double computeGeoScore(ProfessionalProfile profile, Long cityId) {
-        if (cityId == null) {
-            return 15.0;
-        }
-        if (profile.getPrimaryCity().getId().equals(cityId)) {
-            return 25.0;
-        }
-        return 18.0;
-    }
-
-    private double computeBudgetScore(List<ServiceOffering> services, BigDecimal maxBudget) {
-        if (maxBudget == null) {
-            return 15.0;
-        }
-        BigDecimal lowestPrice = findLowestPrice(services);
-        if (lowestPrice == null) {
-            return hasOnQuoteService(services) ? 12.0 : 0.0;
-        }
-
-        double price = lowestPrice.doubleValue();
-        double budget = maxBudget.doubleValue();
-        if (budget <= 0 || price <= budget) {
-            return 25.0;
-        }
-        double overrunRatio = (price - budget) / budget;
-        if (overrunRatio <= BUDGET_TOLERANCE) {
-            return 25.0 * (1.0 - (overrunRatio / BUDGET_TOLERANCE));
-        }
-        return 0.0;
-    }
-
-    private double computeAvailabilityScore(LocalDate eventDate) {
-        return eventDate != null ? 20.0 : 15.0;
-    }
-
-    private double computeRatingScore(ProfessionalProfile profile) {
-        // Moyenne pondérée (lissage bayésien) pour éviter qu'un seul avis 5/5 surpasse de nombreux bons avis
-        int reviewCount = profile.getReviewCount() != null ? profile.getReviewCount() : 0;
-        double averageRating = profile.getAverageRating() != null ? profile.getAverageRating().doubleValue() : 0.0;
-        double smoothedRating = ((reviewCount * averageRating) + (PRIOR_REVIEW_COUNT * PRIOR_AVERAGE_RATING))
-                / (reviewCount + PRIOR_REVIEW_COUNT);
-        return smoothedRating * 4.0;
-    }
-
-    private double computeQualityScore(ProfessionalProfile profile, List<ServiceOffering> activeServices) {
-        double score = 0.0;
-        if (profile.getVerificationStatus() == VerificationStatus.VERIFIED) {
-            score += 6.0;
-        }
-
-        Instant sixMonthsAgo = Instant.now().minus(180, ChronoUnit.DAYS);
-        boolean hasRecentPrice = false;
-        int photoCount = 0;
-        for (ServiceOffering service : activeServices) {
-            if (service.getPriceUpdatedAt() != null && service.getPriceUpdatedAt().isAfter(sixMonthsAgo)) {
-                hasRecentPrice = true;
-            }
-            photoCount += service.getImages().size();
-        }
-
-        if (photoCount >= 3 && hasRecentPrice) {
-            score += 4.0;
-        } else if (hasRecentPrice || photoCount >= 1) {
-            score += 2.0;
-        }
-        return score;
-    }
-
-    private ProfessionalCardResponse toCard(
+    private ProfessionalCardResponse buildCard(
             ProfessionalProfile profile,
             List<ServiceOffering> pricedServices,
-            List<ServiceOffering> allActiveServices,
-            int relevanceScore
+            List<ServiceOffering> allActiveServices
     ) {
         BigDecimal startingPrice = findLowestPrice(pricedServices);
-        List<String> orderedImages = extractOrderedImageUrls(allActiveServices);
-        String coverUrl = orderedImages.isEmpty() ? null : orderedImages.get(0);
-        String secondaryUrl = orderedImages.size() > 1 ? orderedImages.get(1) : null;
+        List<String> images = extractImageUrls(allActiveServices);
+        String coverUrl = images.isEmpty() ? null : images.get(0);
+        String secondaryUrl = images.size() > 1 ? images.get(1) : null;
 
         Set<String> categoryNames = new LinkedHashSet<>();
         for (ServiceOffering service : allActiveServices) {
@@ -252,8 +158,7 @@ public class ProfessionalSearchService {
                 coverUrl,
                 secondaryUrl,
                 categories,
-                new ArrayList<>(cities),
-                relevanceScore
+                new ArrayList<>(cities)
         );
     }
 
@@ -286,12 +191,11 @@ public class ProfessionalSearchService {
     }
 
     private boolean fitsMaxBudget(List<ServiceOffering> services, BigDecimal maxBudget) {
-        BigDecimal toleranceLimit = maxBudget.multiply(BigDecimal.valueOf(1.0 + BUDGET_TOLERANCE));
         for (ServiceOffering service : services) {
             if (service.getPriceType() == PriceType.ON_QUOTE) {
                 return true;
             }
-            if (service.getMinPrice() != null && service.getMinPrice().compareTo(toleranceLimit) <= 0) {
+            if (service.getMinPrice() != null && service.getMinPrice().compareTo(maxBudget) <= 0) {
                 return true;
             }
         }
@@ -309,30 +213,17 @@ public class ProfessionalSearchService {
         return lowest;
     }
 
-    private boolean hasOnQuoteService(List<ServiceOffering> services) {
+    private List<String> extractImageUrls(List<ServiceOffering> services) {
+        Set<String> urls = new LinkedHashSet<>();
         for (ServiceOffering service : services) {
-            if (service.getPriceType() == PriceType.ON_QUOTE) {
-                return true;
+            for (ServiceImage image : service.getImages()) {
+                if (Boolean.TRUE.equals(image.getIsCover())) {
+                    urls.add(image.getImageUrl());
+                }
             }
         }
-        return false;
-    }
-
-    private List<String> extractOrderedImageUrls(List<ServiceOffering> services) {
-        List<ServiceOffering> sortedServices = new ArrayList<>(services);
-        sortedServices.sort(Comparator.comparing(ServiceOffering::getId));
-
-        Set<String> urls = new LinkedHashSet<>();
-        for (ServiceOffering service : sortedServices) {
-            List<ServiceImage> sortedImages = new ArrayList<>(service.getImages());
-            sortedImages.sort((a, b) -> {
-                int coverOrder = Boolean.compare(Boolean.TRUE.equals(b.getIsCover()), Boolean.TRUE.equals(a.getIsCover()));
-                if (coverOrder != 0) {
-                    return coverOrder;
-                }
-                return Integer.compare(a.getDisplayOrder(), b.getDisplayOrder());
-            });
-            for (ServiceImage image : sortedImages) {
+        for (ServiceOffering service : services) {
+            for (ServiceImage image : service.getImages()) {
                 urls.add(image.getImageUrl());
             }
         }
@@ -378,20 +269,20 @@ public class ProfessionalSearchService {
         } else if ("rating".equalsIgnoreCase(sortBy)) {
             results.sort((a, b) -> {
                 int cmp = b.averageRating().compareTo(a.averageRating());
-                if (cmp != 0) {
-                    return cmp;
-                }
-                return Integer.compare(b.reviewCount(), a.reviewCount());
+                return cmp != 0 ? cmp : Integer.compare(b.reviewCount(), a.reviewCount());
             });
         } else {
             results.sort((a, b) -> {
-                int cmp = Integer.compare(b.relevanceScore(), a.relevanceScore());
-                if (cmp != 0) {
-                    return cmp;
+                int verifiedCmp = Boolean.compare(
+                        b.verificationStatus() == VerificationStatus.VERIFIED,
+                        a.verificationStatus() == VerificationStatus.VERIFIED
+                );
+                if (verifiedCmp != 0) {
+                    return verifiedCmp;
                 }
-                cmp = b.averageRating().compareTo(a.averageRating());
-                if (cmp != 0) {
-                    return cmp;
+                int ratingCmp = b.averageRating().compareTo(a.averageRating());
+                if (ratingCmp != 0) {
+                    return ratingCmp;
                 }
                 return a.businessName().compareToIgnoreCase(b.businessName());
             });

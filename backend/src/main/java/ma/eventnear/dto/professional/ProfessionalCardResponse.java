@@ -19,6 +19,5 @@ public record ProfessionalCardResponse(
         String coverImageUrl,
         String secondaryImageUrl,
         List<String> categories,
-        List<String> interventionCities,
-        Integer relevanceScore
+        List<String> interventionCities
 ) {}

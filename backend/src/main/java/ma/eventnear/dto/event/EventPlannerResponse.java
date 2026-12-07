@@ -18,7 +18,6 @@ public record EventPlannerResponse(
             BigDecimal totalBudget,
             BigDecimal confirmedAmount,
             BigDecimal pendingAmount,
-            BigDecimal estimatedPendingProposalsMin,
             BigDecimal remainingBudget,
             BigDecimal usedPercentage,
             boolean overBudget,

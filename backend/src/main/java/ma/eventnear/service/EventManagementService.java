@@ -1,14 +1,12 @@
 package ma.eventnear.service;
 
 import lombok.RequiredArgsConstructor;
-import ma.eventnear.domain.entity.Booking;
 import ma.eventnear.domain.entity.Category;
 import ma.eventnear.domain.entity.City;
 import ma.eventnear.domain.entity.Event;
 import ma.eventnear.domain.entity.EventService;
 import ma.eventnear.domain.entity.EventType;
 import ma.eventnear.domain.entity.User;
-import ma.eventnear.domain.enums.BookingStatus;
 import ma.eventnear.domain.enums.EventServiceStatus;
 import ma.eventnear.dto.event.EventRequest;
 import ma.eventnear.dto.event.EventResponse;
@@ -18,16 +16,13 @@ import ma.eventnear.repository.CategoryRepository;
 import ma.eventnear.repository.CityRepository;
 import ma.eventnear.repository.EventRepository;
 import ma.eventnear.repository.EventTypeRepository;
-import ma.eventnear.repository.QuoteRequestRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static ma.eventnear.service.ServiceSupport.trimOrNull;
@@ -36,19 +31,12 @@ import static ma.eventnear.service.ServiceSupport.trimOrNull;
 @RequiredArgsConstructor
 public class EventManagementService {
 
-    private static final List<BookingStatus> ACTIVE_BOOKING_STATUSES = List.of(
-            BookingStatus.PENDING_CONFIRMATION,
-            BookingStatus.CONFIRMED,
-            BookingStatus.COMPLETED
-    );
-
     private final EventRepository eventRepository;
     private final ServiceSupport serviceSupport;
     private final CityRepository cityRepository;
     private final EventTypeRepository eventTypeRepository;
     private final CategoryRepository categoryRepository;
     private final BookingRepository bookingRepository;
-    private final QuoteRequestRepository quoteRequestRepository;
 
     @Transactional(readOnly = true)
     public List<EventResponse> listMyEvents(String email) {
@@ -82,34 +70,28 @@ public class EventManagementService {
                 .description(trimOrNull(request.description()))
                 .build();
 
-        addServices(event, request.services());
+        Set<Long> addedCategories = new HashSet<>();
+        for (EventRequest.EventServiceInput input : request.services()) {
+            if (addedCategories.add(input.categoryId())) {
+                event.getServices().add(buildEventService(event, input));
+            }
+        }
+
         return EventResponse.from(eventRepository.save(event));
     }
 
     @Transactional
     public EventResponse updateEvent(String email, Long eventId, EventRequest request) {
         Event event = requireMyEvent(email, eventId);
-        EventType eventType = requireEventType(request.eventTypeId());
-        City city = requireCity(request.cityId());
-
-        if (hasActiveBookings(event.getId()) && !event.getEventDate().equals(request.eventDate())) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "Impossible de modifier la date d'un événement ayant déjà une réservation en cours ou confirmée"
-            );
-        }
-
-        event.setEventType(eventType);
-        event.setCity(city);
+        event.setEventType(requireEventType(request.eventTypeId()));
+        event.setCity(requireCity(request.cityId()));
         event.setTitle(request.title().trim());
         event.setEventDate(request.eventDate());
         event.setGuestCount(request.guestCount());
         event.setTotalBudget(request.totalBudget());
         event.setDescription(trimOrNull(request.description()));
 
-        Set<Long> requestedCategoryIds = upsertRequestedServices(event, request.services());
-        removeUnselectedServices(event, requestedCategoryIds);
-
+        syncServices(event, request.services());
         return EventResponse.from(eventRepository.save(event));
     }
 
@@ -117,12 +99,58 @@ public class EventManagementService {
     public void deleteEvent(String email, Long eventId) {
         Event event = requireMyEvent(email, eventId);
         if (!bookingRepository.findByEventIdOrderByCreatedAtDesc(event.getId()).isEmpty()) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "Impossible de supprimer un événement rattaché à une réservation existante"
-            );
+            throw new ApiException(HttpStatus.CONFLICT, "Impossible de supprimer un événement qui a déjà une réservation");
         }
         eventRepository.delete(event);
+    }
+
+    private void syncServices(Event event, List<EventRequest.EventServiceInput> inputs) {
+        Set<Long> requestedIds = new HashSet<>();
+        for (EventRequest.EventServiceInput input : inputs) {
+            if (!requestedIds.add(input.categoryId())) {
+                continue;
+            }
+            EventService existing = findServiceByCategory(event, input.categoryId());
+            if (existing != null) {
+                existing.setAllocatedBudget(input.allocatedBudget());
+                existing.setNotes(trimOrNull(input.notes()));
+            } else {
+                event.getServices().add(buildEventService(event, input));
+            }
+        }
+
+        List<EventService> toRemove = new ArrayList<>();
+        for (EventService existing : event.getServices()) {
+            if (!requestedIds.contains(existing.getCategory().getId())) {
+                if (!bookingRepository.findByEventServiceId(existing.getId()).isEmpty()) {
+                    throw new ApiException(HttpStatus.CONFLICT, "Impossible de retirer une catégorie déjà réservée");
+                }
+                toRemove.add(existing);
+            }
+        }
+        event.getServices().removeAll(toRemove);
+    }
+
+    private EventService findServiceByCategory(Event event, Long categoryId) {
+        for (EventService service : event.getServices()) {
+            if (service.getCategory().getId().equals(categoryId)) {
+                return service;
+            }
+        }
+        return null;
+    }
+
+    private EventService buildEventService(Event event, EventRequest.EventServiceInput input) {
+        Category category = categoryRepository.findById(input.categoryId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Catégorie introuvable"));
+
+        return EventService.builder()
+                .event(event)
+                .category(category)
+                .allocatedBudget(input.allocatedBudget())
+                .notes(trimOrNull(input.notes()))
+                .status(EventServiceStatus.TO_SEARCH)
+                .build();
     }
 
     private Event requireMyEvent(String email, Long eventId) {
@@ -139,82 +167,5 @@ public class EventManagementService {
     private City requireCity(Long cityId) {
         return cityRepository.findById(cityId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Ville introuvable"));
-    }
-
-    private boolean hasActiveBookings(Long eventId) {
-        for (Booking booking : bookingRepository.findByEventIdOrderByCreatedAtDesc(eventId)) {
-            if (ACTIVE_BOOKING_STATUSES.contains(booking.getStatus())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private Set<Long> upsertRequestedServices(Event event, List<EventRequest.EventServiceInput> inputs) {
-        Map<Long, EventService> existingByCategory = new HashMap<>();
-        for (EventService existing : event.getServices()) {
-            existingByCategory.put(existing.getCategory().getId(), existing);
-        }
-
-        Set<Long> requestedCategoryIds = new HashSet<>();
-        for (EventRequest.EventServiceInput input : inputs) {
-            if (!requestedCategoryIds.add(input.categoryId())) {
-                continue;
-            }
-            EventService existing = existingByCategory.get(input.categoryId());
-            if (existing != null) {
-                if (input.allocatedBudget() != null) {
-                    existing.setAllocatedBudget(input.allocatedBudget());
-                }
-                if (input.notes() != null) {
-                    existing.setNotes(trimOrNull(input.notes()));
-                }
-            } else {
-                event.getServices().add(buildEventService(event, input));
-            }
-        }
-        return requestedCategoryIds;
-    }
-
-    private void removeUnselectedServices(Event event, Set<Long> requestedCategoryIds) {
-        List<EventService> toRemove = new ArrayList<>();
-        for (EventService existing : event.getServices()) {
-            if (requestedCategoryIds.contains(existing.getCategory().getId())) {
-                continue;
-            }
-            boolean hasBookings = !bookingRepository.findByEventServiceId(existing.getId()).isEmpty();
-            boolean hasQuotes = !quoteRequestRepository.findByEventServiceId(existing.getId()).isEmpty();
-            if (hasBookings || hasQuotes) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT,
-                        "Impossible de retirer la catégorie « " + existing.getCategory().getName()
-                                + " » car des demandes de devis ou réservations y sont liées"
-                );
-            }
-            toRemove.add(existing);
-        }
-        event.getServices().removeAll(toRemove);
-    }
-
-    private void addServices(Event event, List<EventRequest.EventServiceInput> inputs) {
-        Set<Long> seenCategories = new HashSet<>();
-        for (EventRequest.EventServiceInput input : inputs) {
-            if (seenCategories.add(input.categoryId())) {
-                event.getServices().add(buildEventService(event, input));
-            }
-        }
-    }
-
-    private EventService buildEventService(Event event, EventRequest.EventServiceInput input) {
-        Category category = categoryRepository.findById(input.categoryId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Catégorie introuvable"));
-
-        return EventService.builder()
-                .event(event)
-                .category(category)
-                .allocatedBudget(input.allocatedBudget())
-                .notes(trimOrNull(input.notes()))
-                .status(EventServiceStatus.TO_SEARCH)
-                .build();
     }
 }

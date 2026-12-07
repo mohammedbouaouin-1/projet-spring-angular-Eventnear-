@@ -67,7 +67,6 @@ export interface ProfessionalCard {
   secondaryImageUrl?: string | null;
   categories: string[];
   interventionCities: string[];
-  relevanceScore?: number;
 }
 
 export interface ProfessionalDetail {

@@ -10,7 +10,6 @@ import java.util.Optional;
 public interface QuoteRequestRepository extends JpaRepository<QuoteRequest, Long> {
     List<QuoteRequest> findByEventIdOrderByCreatedAtDesc(Long eventId);
     List<QuoteRequest> findByProfessionalIdOrderByCreatedAtDesc(Long professionalId);
-    List<QuoteRequest> findByEventServiceId(Long eventServiceId);
     Optional<QuoteRequest> findByIdAndProfessionalId(Long id, Long professionalId);
     boolean existsByEventServiceIdAndProfessionalIdAndStatusIn(
             Long eventServiceId,

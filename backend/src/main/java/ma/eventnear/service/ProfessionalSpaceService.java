@@ -40,7 +40,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import static ma.eventnear.service.ServiceSupport.trimOrNull;
@@ -149,19 +148,13 @@ public class ProfessionalSpaceService {
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Catégorie introuvable"));
 
-        BigDecimal newMin = resolvePrice(request.priceType(), request.minPrice());
-        BigDecimal newMax = resolvePrice(request.priceType(), request.maxPrice());
-        boolean priceChanged = hasPriceChanged(service, request.priceType(), newMin, newMax);
-
         service.setCategory(category);
         service.setTitle(request.title().trim());
         service.setDescription(trimOrNull(request.description()));
         service.setPriceType(request.priceType());
-        service.setMinPrice(newMin);
-        service.setMaxPrice(newMax);
-        if (priceChanged) {
-            service.setPriceUpdatedAt(Instant.now());
-        }
+        service.setMinPrice(resolvePrice(request.priceType(), request.minPrice()));
+        service.setMaxPrice(resolvePrice(request.priceType(), request.maxPrice()));
+        service.setPriceUpdatedAt(Instant.now());
         if (request.active() != null) {
             service.setActive(request.active());
         }
@@ -317,12 +310,6 @@ public class ProfessionalSpaceService {
 
     private BigDecimal resolvePrice(PriceType priceType, BigDecimal value) {
         return priceType == PriceType.ON_QUOTE ? null : value;
-    }
-
-    private boolean hasPriceChanged(ServiceOffering service, PriceType newType, BigDecimal newMin, BigDecimal newMax) {
-        return service.getPriceType() != newType
-                || !Objects.equals(service.getMinPrice(), newMin)
-                || !Objects.equals(service.getMaxPrice(), newMax);
     }
 
     private void validatePricing(PriceType priceType, BigDecimal minPrice, BigDecimal maxPrice) {

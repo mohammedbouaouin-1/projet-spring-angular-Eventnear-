@@ -114,16 +114,6 @@ h2 {
   flex-wrap: wrap;
 }
 
-.budget-note {
-  margin: 0.9rem 0 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.budget-note strong {
-  color: var(--heading);
-  font-variant-numeric: tabular-nums;
-}
 
 .error-box {
   padding: 1.75rem;

@@ -72,11 +72,6 @@
           <dd [class.danger-text]="d.budget.overBudget">{{ d.budget.remainingBudget | number:'1.0-0' }} DH</dd>
         </div>
       </dl>
-      @if (d.budget.estimatedPendingProposalsMin > 0) {
-        <p class="budget-note">
-          Devis reçus en cours de réflexion (estimation basse) : <strong>{{ d.budget.estimatedPendingProposalsMin | number:'1.0-0' }} DH</strong>
-        </p>
-      }
     </section>
 
     <section class="planner-section">

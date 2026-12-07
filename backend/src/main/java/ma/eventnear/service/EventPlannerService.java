@@ -3,13 +3,10 @@ package ma.eventnear.service;
 import lombok.RequiredArgsConstructor;
 import ma.eventnear.domain.entity.Booking;
 import ma.eventnear.domain.entity.Event;
-import ma.eventnear.domain.entity.EventService;
 import ma.eventnear.domain.entity.Proposal;
 import ma.eventnear.domain.entity.QuoteRequest;
 import ma.eventnear.domain.entity.User;
 import ma.eventnear.domain.enums.BookingStatus;
-import ma.eventnear.domain.enums.EventServiceStatus;
-import ma.eventnear.domain.enums.ProposalStatus;
 import ma.eventnear.dto.booking.BookingResponse;
 import ma.eventnear.dto.event.EventPlannerResponse;
 import ma.eventnear.dto.event.EventResponse;
@@ -51,9 +48,8 @@ public class EventPlannerService {
             requests.add(QuoteRequestResponse.from(request));
         }
 
-        List<Proposal> proposalEntities = proposalRepository.findByQuoteRequestEventIdOrderByCreatedAtDesc(event.getId());
         List<ProposalResponse> proposals = new ArrayList<>();
-        for (Proposal proposal : proposalEntities) {
+        for (Proposal proposal : proposalRepository.findByQuoteRequestEventIdOrderByCreatedAtDesc(event.getId())) {
             proposals.add(ProposalResponse.from(proposal));
         }
 
@@ -63,15 +59,11 @@ public class EventPlannerService {
             bookings.add(quoteAndBookingService.toBookingResponse(booking));
         }
 
-        EventPlannerResponse.BudgetSummary budget = computeBudget(event, proposalEntities, bookingEntities);
+        EventPlannerResponse.BudgetSummary budget = computeBudget(event, bookingEntities);
         return new EventPlannerResponse(EventResponse.from(event), budget, requests, proposals, bookings);
     }
 
-    private EventPlannerResponse.BudgetSummary computeBudget(
-            Event event,
-            List<Proposal> proposals,
-            List<Booking> bookings
-    ) {
+    private EventPlannerResponse.BudgetSummary computeBudget(Event event, List<Booking> bookings) {
         BigDecimal totalBudget = event.getTotalBudget();
         BigDecimal confirmedAmount = BigDecimal.ZERO;
         BigDecimal pendingAmount = BigDecimal.ZERO;
@@ -82,16 +74,6 @@ public class EventPlannerService {
             } else if (booking.getStatus() == BookingStatus.PENDING_CONFIRMATION) {
                 pendingAmount = pendingAmount.add(booking.getAgreedPrice());
             }
-        }
-
-        BigDecimal estimatedPendingProposalsMin = BigDecimal.ZERO;
-        for (EventService serviceNeed : event.getServices()) {
-            if (serviceNeed.getStatus() == EventServiceStatus.CONFIRMED
-                    || serviceNeed.getStatus() == EventServiceStatus.PENDING_CONFIRMATION) {
-                continue;
-            }
-            BigDecimal lowestOffer = findLowestPendingProposalPrice(serviceNeed.getId(), proposals);
-            estimatedPendingProposalsMin = estimatedPendingProposalsMin.add(lowestOffer);
         }
 
         BigDecimal remainingBudget = totalBudget.subtract(confirmedAmount);
@@ -109,28 +91,10 @@ public class EventPlannerService {
                 totalBudget,
                 confirmedAmount,
                 pendingAmount,
-                estimatedPendingProposalsMin,
                 remainingBudget,
                 usedPercentage,
                 overBudget,
                 atRisk
         );
-    }
-
-    private BigDecimal findLowestPendingProposalPrice(Long eventServiceId, List<Proposal> proposals) {
-        BigDecimal lowest = null;
-        for (Proposal proposal : proposals) {
-            if (proposal.getStatus() != ProposalStatus.PENDING) {
-                continue;
-            }
-            if (!proposal.getQuoteRequest().getEventService().getId().equals(eventServiceId)) {
-                continue;
-            }
-            BigDecimal price = proposal.getProposedPrice();
-            if (lowest == null || price.compareTo(lowest) < 0) {
-                lowest = price;
-            }
-        }
-        return lowest != null ? lowest : BigDecimal.ZERO;
     }
 }
