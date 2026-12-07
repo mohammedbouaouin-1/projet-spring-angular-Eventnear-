@@ -1,0 +1,81 @@
+<div class="container auth-shell">
+  <div class="auth-split card">
+    <div class="auth-aside">
+      <span class="aside-badge">EventNear · Fès</span>
+      <h2>Heureux de vous revoir</h2>
+      <p class="aside-intro">
+        Retrouvez vos événements, vos devis en cours et vos réservations confirmées en un seul endroit.
+      </p>
+
+      @if (realQuote(); as q) {
+        <figure class="aside-quote">
+          <blockquote>« {{ q.comment }} »</blockquote>
+          <figcaption>{{ q.author }} · avis vérifié sur {{ q.professionalName }}</figcaption>
+        </figure>
+      }
+    </div>
+
+    <div class="auth-form-pane">
+      <h1>Connexion</h1>
+      <p class="subtitle">Entrez vos identifiants pour accéder à votre espace.</p>
+
+      @if (errorMessage()) {
+        <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            class="form-control"
+            placeholder="exemple@email.com"
+            autocomplete="email"
+            inputmode="email"
+            [attr.aria-invalid]="form.controls.email.touched && form.controls.email.invalid"
+          />
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <span class="error-text">Veuillez saisir une adresse email valide.</span>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="password">Mot de passe</label>
+          <div class="pw-wrap">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              formControlName="password"
+              class="form-control"
+              placeholder="••••••••"
+              autocomplete="current-password"
+            />
+            <button
+              type="button"
+              class="pw-toggle"
+              (click)="showPassword.set(!showPassword())"
+              [attr.aria-label]="showPassword() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+              [attr.aria-pressed]="showPassword()"
+            >
+              <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="18" />
+            </button>
+          </div>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <span class="error-text">Le mot de passe est obligatoire.</span>
+          }
+        </div>
+
+        <button type="submit" class="btn btn-primary full-width submit-btn" [disabled]="loading()">
+          {{ loading() ? 'Connexion en cours...' : 'Se connecter' }}
+        </button>
+      </form>
+
+      <div class="links-col">
+        <a routerLink="/forgot-password">Mot de passe oublié ?</a>
+        <span>Pas encore de compte ? <a routerLink="/register">Créer un compte</a></span>
+      </div>
+    </div>
+  </div>
+</div>

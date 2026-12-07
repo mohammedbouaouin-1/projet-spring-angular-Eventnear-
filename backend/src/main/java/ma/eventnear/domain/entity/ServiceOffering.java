@@ -73,9 +73,15 @@ public class ServiceOffering {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.priceUpdatedAt == null) this.priceUpdatedAt = now;
-        if (this.active == null) this.active = true;
-        if (this.isDemo == null) this.isDemo = false;
+        if (this.priceUpdatedAt == null) {
+            this.priceUpdatedAt = now;
+        }
+        if (this.active == null) {
+            this.active = true;
+        }
+        if (this.isDemo == null) {
+            this.isDemo = false;
+        }
     }
 
     @PreUpdate

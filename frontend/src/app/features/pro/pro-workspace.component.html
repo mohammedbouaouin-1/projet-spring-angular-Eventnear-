@@ -3,7 +3,7 @@
     <div>
       <span class="eyebrow">Espace Professionnel</span>
       <div class="title-line">
-        <h1>{{ profile()?.businessName || ((auth.currentUser()?.firstName ?? '') + ' ' + (auth.currentUser()?.lastName ?? '')) }}</h1>
+        <h1>{{ displayTitle() }}</h1>
         @if (profile(); as p) {
           <span
             class="badge"
@@ -79,59 +79,60 @@
     <div class="profile-split">
       <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="card panel">
         <h2>Informations de votre activité</h2>
-      <div class="grid-2">
-        <div class="form-group">
-          <label for="p-name">Nom commercial *</label>
-          <input id="p-name" type="text" formControlName="businessName" class="form-control" placeholder="ex. Palais Atlas Fès" />
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="p-name">Nom commercial *</label>
+            <input id="p-name" type="text" formControlName="businessName" class="form-control" placeholder="ex. Palais Atlas Fès" />
+          </div>
+          <div class="form-group">
+            <label for="p-city">Ville principale *</label>
+            <select id="p-city" formControlName="primaryCityId" class="form-control">
+              <option value="">Sélectionner une ville</option>
+              @for (city of cities(); track city.id) {
+                <option [value]="city.id">{{ city.name }}</option>
+              }
+            </select>
+          </div>
         </div>
+
         <div class="form-group">
-          <label for="p-city">Ville principale *</label>
-          <select id="p-city" formControlName="primaryCityId" class="form-control">
-            <option value="">Sélectionner une ville</option>
-            @for (city of cities(); track city.id) {
-              <option [value]="city.id">{{ city.name }}</option>
+          <label for="p-desc">Présentation</label>
+          <textarea id="p-desc" formControlName="description" rows="3" class="form-control" placeholder="Décrivez votre expérience et vos services..."></textarea>
+        </div>
+
+        <div class="grid-3">
+          <div class="form-group">
+            <label for="p-addr">Adresse</label>
+            <input id="p-addr" type="text" formControlName="address" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label for="p-ig">Instagram</label>
+            <input id="p-ig" type="text" formControlName="instagramHandle" class="form-control" placeholder="@monactivite" />
+          </div>
+          <div class="form-group">
+            <label for="p-web">Site web</label>
+            <input id="p-web" type="url" formControlName="websiteUrl" class="form-control" placeholder="https://..." />
+          </div>
+        </div>
+
+        <fieldset class="form-group areas-fieldset">
+          <legend>Zones d'intervention supplémentaires</legend>
+          <div class="checkbox-row">
+            @for (city of extraAreaCities(); track city.id) {
+              <label class="chip-check" [for]="'area-city-' + city.id" [class.checked]="selectedAreaCityIds().has(city.id)">
+                <input
+                  [id]="'area-city-' + city.id"
+                  [name]="'areaCity_' + city.id"
+                  type="checkbox"
+                  [checked]="selectedAreaCityIds().has(city.id)"
+                  (change)="toggleAreaCity(city.id)"
+                />
+                {{ city.name }}
+              </label>
             }
-          </select>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="p-desc">Présentation</label>
-        <textarea id="p-desc" formControlName="description" rows="3" class="form-control" placeholder="Décrivez votre expérience et vos services..."></textarea>
-      </div>
-
-      <div class="grid-3">
-        <div class="form-group">
-          <label for="p-addr">Adresse</label>
-          <input id="p-addr" type="text" formControlName="address" class="form-control" />
-        </div>
-        <div class="form-group">
-          <label for="p-ig">Instagram</label>
-          <input id="p-ig" type="text" formControlName="instagramHandle" class="form-control" placeholder="@monactivite" />
-        </div>
-        <div class="form-group">
-          <label for="p-web">Site web</label>
-          <input id="p-web" type="url" formControlName="websiteUrl" class="form-control" placeholder="https://..." />
-        </div>
-      </div>
-
-      <fieldset class="form-group areas-fieldset">
-        <legend>Zones d'intervention supplémentaires</legend>
-        <div class="checkbox-row">
-          @for (city of extraAreaCities(); track city.id) {
-            <label class="chip-check" [for]="'area-city-' + city.id" [class.checked]="selectedAreaCityIds().has(city.id)">
-              <input
-                [id]="'area-city-' + city.id"
-                [name]="'areaCity_' + city.id"
-                type="checkbox"
-                [checked]="selectedAreaCityIds().has(city.id)"
-                (change)="toggleAreaCity(city.id)"
-              />
-              {{ city.name }}
-            </label>
-          }
-        </div>
-      </fieldset>
+          </div>
+        </fieldset>
 
         <button type="submit" class="btn btn-accent">Enregistrer mon profil</button>
       </form>
@@ -184,9 +185,9 @@
         <div class="form-group">
           <label for="s-ptype">Type de tarif *</label>
           <select id="s-ptype" formControlName="priceType" class="form-control">
-            <option value="FIXED">Prix fixe</option>
+            <option value="FIXED">Forfait fixe</option>
             <option value="STARTING_FROM">À partir de</option>
-            <option value="INDICATIVE">Prix indicatif (fourchette)</option>
+            <option value="INDICATIVE">Fourchette indicative</option>
             <option value="PER_GUEST">Par invité</option>
             <option value="ON_QUOTE">Sur devis uniquement</option>
           </select>
@@ -289,7 +290,7 @@
           <div class="avail-row">
             <div>
               <strong>{{ a.unavailableDate | date:'dd/MM/yyyy' }}</strong>
-              <span class="badge" [class.badge-teal]="a.status === 'BOOKED'" style="margin-left: 0.5rem">
+              <span class="badge badge-gap" [class.badge-teal]="a.status === 'BOOKED'">
                 {{ a.status === 'BOOKED' ? 'Réservée' : 'Bloquée' }}
               </span>
               @if (a.note) { <p class="muted">{{ a.note }}</p> }
@@ -324,7 +325,7 @@
               <div class="inbox-item-top">
                 <strong>{{ qr.eventTitle }}</strong>
                 <span class="badge" [class.badge-teal]="qr.status === 'QUOTED'" [class.badge-amber]="qr.status === 'SENT'">
-                  {{ formatQuoteRequestStatus(qr.status) }}
+                  {{ formatQuoteStatus(qr.status) }}
                 </span>
               </div>
               <span class="muted">{{ qr.organizerName }} · {{ qr.requestedDate | date:'dd/MM/yyyy' }}</span>
@@ -340,7 +341,7 @@
                   <h2>{{ qr.eventTitle }}</h2>
                   <span class="badge">{{ qr.categoryName }}</span>
                   <span class="badge" [class.badge-teal]="qr.status === 'QUOTED'" [class.badge-amber]="qr.status === 'SENT'">
-                    {{ formatQuoteRequestStatus(qr.status) }}
+                    {{ formatQuoteStatus(qr.status) }}
                   </span>
                 </div>
                 <p class="muted">
@@ -400,7 +401,7 @@
                     <p class="sent-prop-detail"><strong>Conditions :</strong> {{ prop.conditions }}</p>
                   }
                   @if (prop.status === 'PENDING') {
-                    <div class="btn-row" style="margin-top: 0.75rem">
+                    <div class="btn-row top-gap">
                       <button type="button" class="btn btn-outline btn-sm" (click)="askWithdrawProposal(prop)">
                         Retirer la proposition
                       </button>
@@ -408,7 +409,7 @@
                   }
                 </div>
               } @else {
-                <p class="muted" style="margin-top: 0.75rem">Statut actuel : {{ formatQuoteRequestStatus(qr.status) }}.</p>
+                <p class="muted top-gap">Statut actuel : {{ formatQuoteStatus(qr.status) }}.</p>
               }
             }
           </div>
@@ -483,7 +484,7 @@
             <div class="row-title">
               <strong>{{ rev.organizerName }}</strong>
               <span class="rev-score">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2z"/></svg>
+                <app-icon name="star" [size]="13" [filled]="true" />
                 {{ rev.rating }}/5
               </span>
               <span class="muted">{{ rev.createdAt | date:'dd/MM/yyyy' }}</span>

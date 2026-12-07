@@ -79,7 +79,9 @@ public class Booking {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.status == null) this.status = BookingStatus.PENDING_CONFIRMATION;
+        if (this.status == null) {
+            this.status = BookingStatus.PENDING_CONFIRMATION;
+        }
     }
 
     @PreUpdate

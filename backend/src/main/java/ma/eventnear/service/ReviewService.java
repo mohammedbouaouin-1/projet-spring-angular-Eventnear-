@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 
 import static ma.eventnear.service.ServiceSupport.trimOrNull;
@@ -36,7 +37,6 @@ public class ReviewService {
     @Transactional
     public ReviewResponse createReview(String organizerEmail, Long bookingId, ReviewCreate request) {
         User organizer = serviceSupport.requireUser(organizerEmail);
-
         Booking booking = bookingRepository.findByIdAndOrganizerId(bookingId, organizer.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
 
@@ -47,14 +47,12 @@ public class ReviewService {
             throw new ApiException(HttpStatus.CONFLICT, "Un avis a déjà été publié pour cette réservation");
         }
 
-        String comment = trimOrNull(request.comment());
-
         Review review = reviewRepository.save(Review.builder()
                 .booking(booking)
                 .organizer(organizer)
                 .professional(booking.getProfessional())
                 .rating(request.rating().shortValue())
-                .comment(comment)
+                .comment(trimOrNull(request.comment()))
                 .moderationStatus(ModerationStatus.PUBLISHED)
                 .build());
 
@@ -74,11 +72,15 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public List<ReviewResponse> listPublishedForProfessional(Long professionalId) {
-        return reviewRepository
-                .findByProfessionalIdAndModerationStatusOrderByCreatedAtDesc(professionalId, ModerationStatus.PUBLISHED)
-                .stream()
-                .map(ReviewResponse::from)
-                .toList();
+        List<Review> reviews = reviewRepository.findByProfessionalIdAndModerationStatusOrderByCreatedAtDesc(
+                professionalId,
+                ModerationStatus.PUBLISHED
+        );
+        List<ReviewResponse> responses = new ArrayList<>();
+        for (Review review : reviews) {
+            responses.add(ReviewResponse.from(review));
+        }
+        return responses;
     }
 
     @Transactional
@@ -93,10 +95,13 @@ public class ReviewService {
             professional.setAverageRating(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             professional.setReviewCount(0);
         } else {
-            double sum = published.stream().mapToInt(r -> r.getRating().intValue()).sum();
-            BigDecimal avg = BigDecimal.valueOf(sum)
+            int totalRating = 0;
+            for (Review review : published) {
+                totalRating += review.getRating();
+            }
+            BigDecimal average = BigDecimal.valueOf(totalRating)
                     .divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
-            professional.setAverageRating(avg);
+            professional.setAverageRating(average);
             professional.setReviewCount(count);
         }
         profileRepository.save(professional);

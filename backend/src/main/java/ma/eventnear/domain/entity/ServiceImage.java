@@ -42,7 +42,11 @@ public class ServiceImage {
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
-        if (this.displayOrder == null) this.displayOrder = 0;
-        if (this.isCover == null) this.isCover = false;
+        if (this.displayOrder == null) {
+            this.displayOrder = 0;
+        }
+        if (this.isCover == null) {
+            this.isCover = false;
+        }
     }
 }

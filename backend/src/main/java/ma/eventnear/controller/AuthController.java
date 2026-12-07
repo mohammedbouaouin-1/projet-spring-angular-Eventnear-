@@ -1,7 +1,5 @@
 package ma.eventnear.controller;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import ma.eventnear.dto.auth.AccountDtos.*;
@@ -20,31 +18,26 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
-@Tag(name = "Authentification", description = "Inscription, connexion JWT, profil et réinitialisation de mot de passe")
 public class AuthController {
 
     private final AuthService authService;
 
     @PostMapping("/register")
-    @Operation(summary = "Créer un compte Organisateur ou Professionnel")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Se connecter et obtenir un token JWT")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
     }
 
     @GetMapping("/me")
-    @Operation(summary = "Récupérer le profil de l'utilisateur authentifié")
     public ResponseEntity<UserResponse> me(Authentication authentication) {
         return ResponseEntity.ok(authService.getCurrentUser(authentication.getName()));
     }
 
     @PutMapping("/me")
-    @Operation(summary = "Mettre à jour le profil de l'utilisateur authentifié")
     public ResponseEntity<UserResponse> updateMe(
             Authentication authentication,
             @Valid @RequestBody UpdateProfileRequest request
@@ -53,7 +46,6 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
-    @Operation(summary = "Modifier le mot de passe du compte connecté")
     public ResponseEntity<Map<String, String>> changePassword(
             Authentication authentication,
             @Valid @RequestBody ChangePasswordRequest request
@@ -63,7 +55,6 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    @Operation(summary = "Demander un code de réinitialisation de mot de passe")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         authService.requestPasswordReset(request);
         return ResponseEntity.ok(Map.of(
@@ -72,7 +63,6 @@ public class AuthController {
     }
 
     @PostMapping("/reset-password")
-    @Operation(summary = "Réinitialiser le mot de passe à l'aide d'un code")
     public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         authService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Mot de passe réinitialisé avec succès"));

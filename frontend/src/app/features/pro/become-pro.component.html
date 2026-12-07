@@ -1,0 +1,123 @@
+<div class="container page-wrap">
+  <div class="split-stage">
+    <section class="story-col">
+      <div class="photo-frame arch-frame">
+        <img src="/images/hero-fes.jpg" alt="Réception marocaine préparée par des prestataires à Fès" loading="eager" />
+        <div class="photo-scrim" aria-hidden="true"></div>
+
+        <div class="photo-caption">
+          <span class="kicker">Rejoindre EventNear</span>
+          <h1>Faites rayonner votre savoir-faire.</h1>
+          <p>
+            Salles, traiteurs, photographes, DJ ou décorateurs : présentez votre travail
+            simplement et échangez directement avec des organisateurs près de chez vous.
+          </p>
+        </div>
+      </div>
+
+      @if (verifiedPeers().length > 0) {
+        <div class="peers-line">
+          <div class="peer-avatars" aria-hidden="true">
+            @for (p of verifiedPeers(); track p.id) {
+              @if (resolveImg(p.coverImageUrl); as url) {
+                <img [src]="url" alt="" />
+              }
+            }
+          </div>
+          <p>
+            Déjà présents à Fès :
+            @for (p of verifiedPeers(); track p.id; let last = $last) {
+              <a [routerLink]="['/professionals', p.id]">{{ p.businessName }}</a>@if (!last) {, }
+            }
+          </p>
+        </div>
+      }
+    </section>
+
+    <aside class="cta-col">
+      <div class="card action-card">
+        @if (auth.isAuthenticated()) {
+          @if (auth.userRole() === 'PROFESSIONAL') {
+            <span class="card-kicker">Votre espace est prêt</span>
+            <h2>Bon retour, {{ auth.currentUser()?.firstName }}</h2>
+            <p class="card-sub">
+              Retrouvez votre fiche publique, vos tarifs, vos disponibilités et vos demandes de devis depuis votre tableau de bord.
+            </p>
+            <a routerLink="/pro" class="btn btn-accent full-width">Ouvrir mon espace prestataire</a>
+          } @else {
+            <span class="card-kicker">Session en cours</span>
+            <h2>Connecté en tant que {{ currentRoleLabel() }}</h2>
+            <p class="card-sub">
+              Vous êtes actuellement connecté avec <strong>{{ auth.currentUser()?.email }}</strong>.
+              Fermez cette session pour ouvrir un compte prestataire.
+            </p>
+            <div class="stack-actions">
+              <a [routerLink]="auth.getDashboardRoute()" class="btn btn-outline full-width">Retour à mon espace</a>
+              <button type="button" class="btn btn-accent full-width" (click)="switchToProSignup()">
+                Se déconnecter et continuer
+              </button>
+            </div>
+          }
+        } @else {
+          <span class="card-kicker">Inscription gratuite</span>
+          <h2>Ouvrez votre vitrine en quelques minutes</h2>
+          <p class="card-sub">
+            Créez votre compte prestataire pour publier vos photos, vos formules en dirhams et recevoir des demandes sérieuses.
+          </p>
+
+          <ul class="quiet-points">
+            <li>
+              <app-icon name="check" [size]="15" />
+              <span>0 % de commission sur vos devis</span>
+            </li>
+            <li>
+              <app-icon name="check" [size]="15" />
+              <span>Demandes qualifiées : date, ville et nombre d'invités</span>
+            </li>
+            <li>
+              <app-icon name="check" [size]="15" />
+              <span>Agenda clair qui évite les doubles réservations</span>
+            </li>
+            <li>
+              <app-icon name="check" [size]="15" />
+              <span>Badge Vérifié activé après contrôle de votre profil</span>
+            </li>
+          </ul>
+
+          <div class="stack-actions">
+            <a routerLink="/register" [queryParams]="{ role: 'PROFESSIONAL' }" class="btn btn-accent full-width">
+              Créer mon compte prestataire
+            </a>
+            <a routerLink="/login" class="btn btn-outline full-width">
+              Déjà inscrit ? Se connecter
+            </a>
+          </div>
+        }
+      </div>
+    </aside>
+  </div>
+
+  <ol class="calm-steps" aria-label="Étapes de démarrage">
+    <li>
+      <span>01</span>
+      <div>
+        <strong>Ouvrez votre compte</strong>
+        <p>Votre espace professionnel est accessible immédiatement.</p>
+      </div>
+    </li>
+    <li>
+      <span>02</span>
+      <div>
+        <strong>Présentez vos prestations</strong>
+        <p>Ajoutez vos photos, vos tarifs en dirhams et vos zones.</p>
+      </div>
+    </li>
+    <li>
+      <span>03</span>
+      <div>
+        <strong>Échangez directement</strong>
+        <p>Recevez des demandes qualifiées et faites valider votre profil.</p>
+      </div>
+    </li>
+  </ol>
+</div>

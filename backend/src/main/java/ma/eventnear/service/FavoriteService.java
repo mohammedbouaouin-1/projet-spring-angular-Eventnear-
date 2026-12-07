@@ -12,7 +12,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -26,9 +28,11 @@ public class FavoriteService {
     @Transactional(readOnly = true)
     public List<ProfessionalCardResponse> listFavorites(String email) {
         User organizer = serviceSupport.requireUser(email);
-        return favoriteRepository.findByOrganizerIdOrderByCreatedAtDesc(organizer.getId()).stream()
-                .map(fav -> searchService.toCard(fav.getProfessional()))
-                .toList();
+        List<ProfessionalCardResponse> cards = new ArrayList<>();
+        for (Favorite favorite : favoriteRepository.findByOrganizerIdOrderByCreatedAtDesc(organizer.getId())) {
+            cards.add(searchService.toCard(favorite.getProfessional()));
+        }
+        return cards;
     }
 
     @Transactional
@@ -48,7 +52,9 @@ public class FavoriteService {
     @Transactional
     public void removeFavorite(String email, Long professionalId) {
         User organizer = serviceSupport.requireUser(email);
-        favoriteRepository.findByOrganizerIdAndProfessionalId(organizer.getId(), professionalId)
-                .ifPresent(favoriteRepository::delete);
+        Optional<Favorite> existing = favoriteRepository.findByOrganizerIdAndProfessionalId(organizer.getId(), professionalId);
+        if (existing.isPresent()) {
+            favoriteRepository.delete(existing.get());
+        }
     }
 }

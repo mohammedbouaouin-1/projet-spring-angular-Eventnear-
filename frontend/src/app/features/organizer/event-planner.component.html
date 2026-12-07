@@ -1,0 +1,311 @@
+@if (loading()) {
+  <div class="container planner-wrap">
+    <div class="skeleton sk-head"></div>
+    <div class="skeleton sk-panel"></div>
+  </div>
+} @else if (data(); as d) {
+  <div class="container planner-wrap">
+    <header class="planner-head">
+      <div>
+        <a routerLink="/organizer" class="back-link">
+          <app-icon name="arrow-left" [size]="15" />
+          Retour à mes événements
+        </a>
+        <div class="title-line">
+          <h1>{{ d.event.title }}</h1>
+          <span class="badge">{{ d.event.eventTypeName }}</span>
+        </div>
+        <p class="sub-line">
+          {{ d.event.cityName }} · {{ d.event.eventDate | date:'dd/MM/yyyy' }} · {{ d.event.guestCount }} invités
+        </p>
+      </div>
+
+      <div class="head-actions no-print">
+        <button type="button" class="btn btn-outline btn-sm" (click)="printRoadmap()">
+          Imprimer la feuille de route
+        </button>
+        <a
+          [routerLink]="['/explore']"
+          [queryParams]="{ cityId: d.event.cityId, eventDate: d.event.eventDate }"
+          class="btn btn-accent btn-sm"
+        >
+          Chercher des prestataires
+        </a>
+      </div>
+    </header>
+
+    <section class="planner-section">
+      <div class="sec-head">
+        <div>
+          <h2>Budget</h2>
+          <p class="human-summary">{{ budgetHumanSentence() }}</p>
+        </div>
+        @if (d.budget.overBudget) {
+          <span class="badge badge-danger">Dépassement</span>
+        } @else if (d.budget.atRisk) {
+          <span class="badge badge-amber">Proche du plafond</span>
+        } @else {
+          <span class="badge badge-teal">Maîtrisé</span>
+        }
+      </div>
+
+      <div class="stacked-bar" role="img" [attr.aria-label]="budgetHumanSentence()">
+        <div class="bar-confirmed" [class.over]="d.budget.overBudget" [style.width.%]="confirmedPercent()"></div>
+        <div class="bar-pending" [style.width.%]="pendingPercent()"></div>
+      </div>
+
+      <dl class="budget-figures">
+        <div>
+          <dt>Budget global</dt>
+          <dd>{{ d.budget.totalBudget | number:'1.0-0' }} DH</dd>
+        </div>
+        <div>
+          <dt><i class="leg-dot confirmed"></i>Confirmé</dt>
+          <dd>{{ d.budget.confirmedAmount | number:'1.0-0' }} DH</dd>
+        </div>
+        <div>
+          <dt><i class="leg-dot pending"></i>Réservations en attente</dt>
+          <dd>{{ d.budget.pendingAmount | number:'1.0-0' }} DH</dd>
+        </div>
+        <div>
+          <dt>Disponible</dt>
+          <dd [class.danger-text]="d.budget.overBudget">{{ d.budget.remainingBudget | number:'1.0-0' }} DH</dd>
+        </div>
+      </dl>
+      @if (d.budget.estimatedPendingProposalsMin > 0) {
+        <p class="budget-note">
+          Devis reçus en cours de réflexion (estimation basse) : <strong>{{ d.budget.estimatedPendingProposalsMin | number:'1.0-0' }} DH</strong>
+        </p>
+      }
+    </section>
+
+    <section class="planner-section">
+      <div class="sec-head">
+        <div>
+          <h2>Prestations recherchées</h2>
+          <p class="human-summary">{{ servicesHumanSentence() }}</p>
+        </div>
+      </div>
+
+      <div class="services-grid">
+        @for (srv of d.event.services; track srv.id) {
+          <div class="service-item" [class.done]="srv.status === 'CONFIRMED'">
+            <div>
+              <strong>{{ srv.categoryName }}</strong>
+              <span class="srv-status">{{ formatEventServiceStatus(srv.status) }}</span>
+            </div>
+            @if (srv.status !== 'CONFIRMED') {
+              <a
+                [routerLink]="['/explore']"
+                [queryParams]="{ cityId: d.event.cityId, categoryId: srv.categoryId, eventDate: d.event.eventDate }"
+                class="link-sm"
+              >
+                Trouver
+              </a>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="planner-section">
+      <div class="sec-head">
+        <h2>Propositions reçues ({{ d.proposals.length }})</h2>
+      </div>
+
+      @if (d.proposals.length > 0) {
+        <div class="proposals-grid" [class.compare]="d.proposals.length >= 2">
+          @for (p of d.proposals; track p.id) {
+            <article class="card proposal-card">
+              <div class="row-title">
+                <a [routerLink]="['/professionals', p.professionalId]" class="pro-link">{{ p.professionalName }}</a>
+                <span class="badge">{{ p.categoryName }}</span>
+                @if (isLowestForCategory(p.id, p.categoryName)) {
+                  <span class="badge badge-teal">Meilleur tarif</span>
+                }
+              </div>
+              <p class="price-big">{{ p.proposedPrice | number:'1.0-0' }} DH</p>
+              <p class="muted">Valide jusqu'au {{ p.validUntil | date:'dd/MM/yyyy' }} · {{ formatProposalStatus(p.status) }}</p>
+              <p class="prop-copy"><strong>Inclus :</strong> {{ p.includedServices }}</p>
+              @if (p.conditions) {
+                <p class="prop-copy"><strong>Conditions :</strong> {{ p.conditions }}</p>
+              }
+
+              @if (p.status === 'PENDING' && !isProposalExpired(p.validUntil)) {
+                <div class="row-actions no-print">
+                  <button type="button" class="btn btn-accent btn-sm" [disabled]="busyId() === p.id" (click)="askAcceptProposal(p)">
+                    {{ busyId() === p.id ? 'Traitement...' : 'Accepter le devis' }}
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" [disabled]="busyId() === p.id" (click)="askRejectProposal(p)">Refuser</button>
+                </div>
+              } @else if (p.status === 'PENDING' && isProposalExpired(p.validUntil)) {
+                <span class="badge badge-danger expired-badge">Proposition expirée</span>
+              }
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="muted">Pas encore de devis. Les prestataires répondent en général sous 48 h.</p>
+      }
+    </section>
+
+    <section class="planner-section">
+      <div class="sec-head">
+        <h2>Demandes de devis envoyées ({{ d.quoteRequests.length }})</h2>
+      </div>
+
+      @for (qr of d.quoteRequests; track qr.id) {
+        <div class="flat-row">
+          <div class="row-main">
+            <div class="row-title">
+              <a [routerLink]="['/professionals', qr.professionalId]" class="pro-link">{{ qr.professionalName }}</a>
+              <span class="badge">{{ qr.categoryName }}</span>
+              <span
+                class="badge"
+                [class.badge-teal]="qr.status === 'QUOTED'"
+                [class.badge-amber]="qr.status === 'SENT'"
+                [class.badge-danger]="qr.status === 'DECLINED' || qr.status === 'CANCELLED'"
+              >
+                {{ formatQuoteRequestStatus(qr.status) }}
+              </span>
+            </div>
+            <p class="muted">
+              Envoyée le {{ qr.createdAt | date:'dd/MM/yyyy' }}
+              @if (qr.serviceTitle) { · {{ qr.serviceTitle }} }
+              @if (qr.budgetHint) { · Budget indicatif : <strong>{{ qr.budgetHint | number:'1.0-0' }} DH</strong> }
+            </p>
+            @if (qr.message) {
+              <p class="muted quote-msg">{{ qr.message }}</p>
+            }
+          </div>
+          <a [routerLink]="['/professionals', qr.professionalId]" class="btn btn-outline btn-sm">Voir la fiche</a>
+        </div>
+      } @empty {
+        <p class="muted">Aucune demande envoyée pour le moment.</p>
+      }
+    </section>
+
+    <section class="planner-section last">
+      <div class="sec-head">
+        <h2>Réservations et suivi ({{ d.bookings.length }})</h2>
+      </div>
+
+      @for (b of d.bookings; track b.id) {
+        <div class="booking-row">
+          <div class="flat-row no-border">
+            <div class="row-main">
+              <div class="row-title">
+                <a [routerLink]="['/professionals', b.professionalId]" class="pro-link">{{ b.professionalName }}</a>
+                <span class="badge">{{ b.categoryName }}</span>
+                <span
+                  class="badge"
+                  [class.badge-teal]="b.status === 'CONFIRMED' || b.status === 'COMPLETED'"
+                  [class.badge-amber]="b.status === 'PENDING_CONFIRMATION'"
+                  [class.badge-danger]="b.status === 'CANCELLED'"
+                >
+                  {{ formatBookingStatus(b.status) }}
+                </span>
+                @if (b.reviewed) {
+                  <span class="badge badge-teal">Avis publié</span>
+                }
+              </div>
+              <p class="price-line">{{ b.agreedPrice | number:'1.0-0' }} DH · Date {{ b.eventDate | date:'dd/MM/yyyy' }}</p>
+            </div>
+
+            <div class="row-actions no-print">
+              @if (b.status === 'CONFIRMED') {
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  [disabled]="!canCompleteBooking(b.eventDate) || busyId() === b.id"
+                  [title]="canCompleteBooking(b.eventDate) ? 'Marquer cette prestation terminée' : 'Disponible à partir du ' + (b.eventDate | date:'dd/MM/yyyy')"
+                  (click)="completeBooking(b.id)"
+                >
+                  {{ canCompleteBooking(b.eventDate) ? 'Marquer terminée' : 'Terminable dès le ' + (b.eventDate | date:'dd/MM') }}
+                </button>
+              }
+              @if (b.status === 'COMPLETED' && !b.reviewed) {
+                <button type="button" class="btn btn-accent btn-sm" (click)="openReviewPanel(b.id)">Laisser un avis</button>
+              }
+              @if (b.status === 'PENDING_CONFIRMATION' || b.status === 'CONFIRMED') {
+                <button type="button" class="btn btn-outline btn-sm" (click)="openCancelPanel(b.id)">Annuler</button>
+              }
+            </div>
+          </div>
+
+          @if (reviewingBookingId() === b.id) {
+            <div class="inline-panel no-print">
+              <div class="star-picker" role="radiogroup" aria-label="Note sur 5">
+                @for (n of [1, 2, 3, 4, 5]; track n) {
+                  <button
+                    type="button"
+                    class="star-btn"
+                    [class.active]="n <= (hoverRating() || reviewRating)"
+                    (mouseenter)="hoverRating.set(n)"
+                    (mouseleave)="hoverRating.set(0)"
+                    (click)="reviewRating = n"
+                    [attr.aria-label]="n + ' sur 5'"
+                    [attr.aria-checked]="reviewRating === n"
+                    role="radio"
+                  >
+                    <app-icon name="star" [size]="20" [filled]="n <= (hoverRating() || reviewRating)" />
+                  </button>
+                }
+                <span class="star-val">{{ reviewRating }}/5</span>
+              </div>
+              <input type="text" class="form-control" [(ngModel)]="reviewComment" placeholder="Votre retour sur la prestation..." aria-label="Commentaire sur la prestation" />
+              <button type="button" class="btn btn-accent btn-sm" (click)="submitReview(b.id)">Publier</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="reviewingBookingId.set(null)">Fermer</button>
+            </div>
+          }
+
+          @if (cancellingBookingId() === b.id) {
+            <div class="inline-panel no-print">
+              <input type="text" class="form-control" [(ngModel)]="cancelReason" placeholder="Motif de l'annulation..." aria-label="Motif de l'annulation" />
+              <button type="button" class="btn btn-primary btn-sm" (click)="confirmCancel(b.id)">Confirmer</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="cancellingBookingId.set(null)">Fermer</button>
+            </div>
+          }
+
+          @if (b.history.length > 0) {
+            <ul class="timeline">
+              @for (h of b.history; track h.id) {
+                <li>
+                  <span class="tl-dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>{{ formatBookingStatus(h.newStatus) }}</strong>
+                    <span class="muted"> · {{ h.changedByName }} · {{ h.changedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+                    @if (h.reason) { <p class="tl-reason">{{ h.reason }}</p> }
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      } @empty {
+        <p class="muted">Aucune réservation confirmée pour cet événement.</p>
+      }
+    </section>
+
+    <app-confirm-dialog
+      [open]="pendingConfirm() !== null"
+      [title]="pendingConfirm()?.title ?? ''"
+      [message]="pendingConfirm()?.message ?? ''"
+      [confirmLabel]="pendingConfirm()?.confirmLabel ?? 'Confirmer'"
+      [tone]="pendingConfirm()?.tone ?? 'accent'"
+      (confirmed)="executePendingConfirm()"
+      (cancelled)="pendingConfirm.set(null)"
+    />
+  </div>
+} @else {
+  <div class="container planner-wrap">
+    <div class="card error-box" role="alert">
+      <h2>Impossible d'afficher cet événement</h2>
+      <p class="muted">La feuille de route n'a pas pu être chargée ou cet événement n'est plus accessible.</p>
+      <div class="row-actions error-actions">
+        <button type="button" class="btn btn-accent btn-sm" (click)="loadPlanner()">Réessayer</button>
+        <a routerLink="/organizer" class="btn btn-outline btn-sm">Retour à mes événements</a>
+      </div>
+    </div>
+  </div>
+}

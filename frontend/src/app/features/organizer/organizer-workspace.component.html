@@ -1,0 +1,268 @@
+<div class="container workspace-wrap">
+  <header class="ws-head">
+    <div>
+      <span class="eyebrow">Espace Organisateur</span>
+      <h1>{{ greeting }}{{ auth.currentUser()?.firstName ? ' ' + auth.currentUser()?.firstName : '' }}</h1>
+      <p class="ws-sub">{{ humanSubtitle() }}</p>
+    </div>
+
+    <div class="tabs-bar" role="tablist" aria-label="Sections organisateur">
+      <button type="button" role="tab" class="tab-btn" [class.active]="activeTab() === 'events'" [attr.aria-selected]="activeTab() === 'events'" (click)="activeTab.set('events')">
+        Mes événements
+        <span class="tab-count">{{ events().length }}</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" [class.active]="activeTab() === 'create'" [attr.aria-selected]="activeTab() === 'create'" (click)="openCreateTab()">
+        {{ editingEventId() ? 'Modifier' : '+ Nouvel événement' }}
+      </button>
+      <button type="button" role="tab" class="tab-btn" [class.active]="activeTab() === 'favorites'" [attr.aria-selected]="activeTab() === 'favorites'" (click)="activeTab.set('favorites')">
+        Favoris
+        <span class="tab-count">{{ favorites().length }}</span>
+      </button>
+    </div>
+  </header>
+
+  @if (activeTab() === 'events') {
+    @if (loadingEvents()) {
+      <div class="card spotlight-event" aria-busy="true">
+        <div class="skeleton sk-tag"></div>
+        <div class="skeleton sk-title"></div>
+        <div class="skeleton sk-sub"></div>
+      </div>
+    } @else if (events().length === 0) {
+      <app-empty-state
+        title="Aucun événement planifié"
+        description="Créez votre premier événement pour organiser vos prestations, comparer les devis et suivre votre budget."
+      >
+        <button type="button" class="btn btn-accent" (click)="startCreate()">Créer mon événement</button>
+      </app-empty-state>
+    } @else {
+      @if (featuredEvent(); as main) {
+        <article class="card spotlight-event">
+          <div class="spot-main">
+            <div class="spot-top">
+              <div class="spot-meta">
+                <span class="spot-tag">{{ main.eventTypeName }} · {{ formatEventStatus(main.status) }}</span>
+                <h2>{{ main.title }}</h2>
+                <p class="muted">
+                  {{ main.cityName }} · {{ main.eventDate | date:'dd/MM/yyyy' }} · {{ main.guestCount }} invités ·
+                  <strong>{{ main.totalBudget | number:'1.0-0' }} DH</strong>
+                </p>
+              </div>
+
+              <div class="countdown-big" aria-label="Compte à rebours">
+                <strong>{{ formatCountdownBadge(main.eventDate) }}</strong>
+                <span>{{ formatCountdownSub(main.eventDate) }}</span>
+              </div>
+            </div>
+
+            <p class="next-step-line">{{ nextStepMessage(main) }}</p>
+
+            <div class="progress-wrap">
+              <div class="progress-track">
+                <div class="progress-fill" [style.width.%]="progressPercent(main)"></div>
+              </div>
+              <span class="progress-num">{{ confirmedServicesCount(main) }} / {{ main.services.length }} confirmées</span>
+            </div>
+
+            <div class="tags">
+              @for (srv of main.services; track srv.id) {
+                <span
+                  class="srv-chip"
+                  [class.confirmed]="srv.status === 'CONFIRMED'"
+                  [class.active]="srv.status === 'PROPOSAL_RECEIVED' || srv.status === 'QUOTE_REQUESTED' || srv.status === 'PENDING_CONFIRMATION'"
+                >
+                  {{ srv.categoryName }}
+                </span>
+              }
+            </div>
+
+            <div class="event-foot">
+              <div class="event-actions">
+                <a [routerLink]="['/organizer/events', main.id, 'planner']" class="btn btn-accent">
+                  Ouvrir l'Event Planner
+                </a>
+                <a [routerLink]="['/explore']" [queryParams]="{ cityId: main.cityId, eventDate: main.eventDate }" class="btn btn-outline">
+                  Trouver des prestataires
+                </a>
+              </div>
+
+              <div class="row-manage">
+                @if (confirmDeleteId() === main.id) {
+                  <span class="confirm-label">Supprimer ?</span>
+                  <button type="button" class="link-action danger" (click)="deleteEvent(main.id)">Confirmer</button>
+                  <button type="button" class="link-action" (click)="confirmDeleteId.set(null)">Annuler</button>
+                } @else {
+                  <button type="button" class="link-action" (click)="editEvent(main)">Modifier</button>
+                  <button type="button" class="link-action danger" (click)="confirmDeleteId.set(main.id)">Supprimer</button>
+                }
+              </div>
+            </div>
+          </div>
+        </article>
+      }
+
+      @if (otherEvents().length > 0) {
+        <section class="other-events">
+          <h3>Autres événements ({{ otherEvents().length }})</h3>
+          <div class="compact-list">
+            @for (ev of otherEvents(); track ev.id) {
+              <div class="compact-row">
+                <div>
+                  <div class="compact-title">
+                    <strong>{{ ev.title }}</strong>
+                    <span class="badge">{{ ev.eventTypeName }}</span>
+                  </div>
+                  <p class="muted">
+                    {{ ev.cityName }} · {{ ev.eventDate | date:'dd/MM/yyyy' }} · {{ confirmedServicesCount(ev) }}/{{ ev.services.length }} confirmées · {{ ev.totalBudget | number:'1.0-0' }} DH
+                  </p>
+                </div>
+                <div class="event-actions">
+                  <a [routerLink]="['/organizer/events', ev.id, 'planner']" class="btn btn-outline btn-sm">Event Planner</a>
+                  <button type="button" class="link-action" (click)="editEvent(ev)">Modifier</button>
+                  @if (confirmDeleteId() === ev.id) {
+                    <button type="button" class="link-action danger" (click)="deleteEvent(ev.id)">Confirmer</button>
+                    <button type="button" class="link-action" (click)="confirmDeleteId.set(null)">Annuler</button>
+                  } @else {
+                    <button type="button" class="link-action danger" (click)="confirmDeleteId.set(ev.id)">Supprimer</button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    }
+  }
+
+  @if (activeTab() === 'create') {
+    <div class="card wizard-card">
+      <ol class="stepper" aria-label="Étapes de création">
+        <li [class.active]="step() >= 1" [class.current]="step() === 1">1. Général</li>
+        <li [class.active]="step() >= 2" [class.current]="step() === 2">2. Invités & Budget</li>
+        <li [class.active]="step() >= 3" [class.current]="step() === 3">3. Prestations</li>
+        <li [class.active]="step() >= 4" [class.current]="step() === 4">4. Confirmation</li>
+      </ol>
+
+      <form [formGroup]="eventForm" (ngSubmit)="submitEvent()">
+        @if (step() === 1) {
+          <div class="form-group">
+            <label for="ev-title">Nom de l'événement *</label>
+            <input id="ev-title" type="text" formControlName="title" class="form-control" placeholder="ex. Mariage Amine & Salma" />
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="ev-type">Type d'événement *</label>
+              <select id="ev-type" formControlName="eventTypeId" class="form-control">
+                <option value="">Sélectionner</option>
+                @for (et of eventTypes(); track et.id) {
+                  <option [value]="et.id">{{ et.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="ev-city">Ville *</label>
+              <select id="ev-city" formControlName="cityId" class="form-control">
+                <option value="">Sélectionner</option>
+                @for (c of cities(); track c.id) {
+                  <option [value]="c.id">{{ c.name }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="ev-date">Date de l'événement *</label>
+            <input id="ev-date" type="date" [min]="today" formControlName="eventDate" class="form-control" />
+          </div>
+        }
+
+        @if (step() === 2) {
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="ev-guests">Nombre d'invités *</label>
+              <input id="ev-guests" type="number" formControlName="guestCount" class="form-control" min="1" />
+            </div>
+            <div class="form-group">
+              <label for="ev-budget">Budget global (DH) *</label>
+              <input id="ev-budget" type="number" formControlName="totalBudget" class="form-control" min="0" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="ev-desc">Description et précisions</label>
+            <textarea id="ev-desc" formControlName="description" rows="3" class="form-control" placeholder="Précisez vos attentes..."></textarea>
+          </div>
+        }
+
+        @if (step() === 3) {
+          <p class="muted step-hint">Sélectionnez les prestations recherchées pour cet événement :</p>
+          <div class="cat-grid">
+            @for (cat of categories(); track cat.id) {
+              <label class="cat-choice" [class.selected]="selectedCategories().has(cat.id)">
+                <input type="checkbox" [checked]="selectedCategories().has(cat.id)" (change)="toggleCategory(cat.id)" />
+                <span>{{ cat.name }}</span>
+              </label>
+            }
+          </div>
+        }
+
+        @if (step() === 4) {
+          <h3>Récapitulatif de votre événement</h3>
+          <dl class="recap-grid">
+            <div><dt>Événement</dt><dd>{{ eventForm.controls.title.value }}</dd></div>
+            <div><dt>Type</dt><dd>{{ selectedEventTypeName() }}</dd></div>
+            <div><dt>Ville</dt><dd>{{ selectedCityName() }}</dd></div>
+            <div><dt>Date</dt><dd>{{ eventForm.controls.eventDate.value | date:'dd/MM/yyyy' }}</dd></div>
+            <div><dt>Invités</dt><dd>{{ eventForm.controls.guestCount.value }} personnes</dd></div>
+            <div><dt>Budget global</dt><dd>{{ eventForm.controls.totalBudget.value | number:'1.0-0' }} DH</dd></div>
+          </dl>
+          <div class="recap-cats">
+            <span class="recap-cats-label">Prestations recherchées ({{ selectedCategoryNames().length }})</span>
+            <div class="tags">
+              @for (name of selectedCategoryNames(); track name) {
+                <span class="badge badge-teal">{{ name }}</span>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="wizard-actions">
+          @if (step() > 1) {
+            <button type="button" class="btn btn-outline" (click)="step.set(step() - 1)">Précédent</button>
+          } @else {
+            <span></span>
+          }
+          @if (step() < 4) {
+            <button type="button" class="btn btn-primary" (click)="nextStep()">Suivant</button>
+          } @else {
+            <button type="submit" class="btn btn-accent" [disabled]="submitting()">
+              {{ submitting() ? 'Enregistrement...' : (editingEventId() ? 'Enregistrer les modifications' : 'Confirmer et créer') }}
+            </button>
+          }
+        </div>
+      </form>
+    </div>
+  }
+
+  @if (activeTab() === 'favorites') {
+    @if (favorites().length === 0) {
+      <app-empty-state
+        icon="heart"
+        title="Aucun favori enregistré"
+        description="Explorez le catalogue pour sauvegarder les prestataires qui retiennent votre attention."
+      >
+        <a routerLink="/explore" class="btn btn-accent">Explorer les prestataires</a>
+      </app-empty-state>
+    } @else {
+      <div class="favs-grid">
+        @for (pro of favorites(); track pro.id) {
+          <app-pro-card
+            [pro]="pro"
+            [compact]="true"
+            [favoritable]="true"
+            [favorite]="true"
+            (favoriteToggle)="removeFavorite($event)"
+          />
+        }
+      </div>
+    }
+  }
+</div>

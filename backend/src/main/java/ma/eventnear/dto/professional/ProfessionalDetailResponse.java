@@ -6,6 +6,7 @@ import ma.eventnear.domain.enums.VerificationStatus;
 import ma.eventnear.dto.review.ReviewResponse;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 public record ProfessionalDetailResponse(
@@ -49,6 +50,11 @@ public record ProfessionalDetailResponse(
             List<AvailabilityResponse> availabilities,
             List<ReviewResponse> reviews
     ) {
+        List<AreaResponse> areaResponses = new ArrayList<>();
+        for (ProfessionalArea area : profile.getAreas()) {
+            areaResponses.add(AreaResponse.from(area));
+        }
+
         return new ProfessionalDetailResponse(
                 profile.getId(),
                 profile.getBusinessName(),
@@ -63,7 +69,7 @@ public record ProfessionalDetailResponse(
                 profile.getAverageRating(),
                 profile.getReviewCount(),
                 profile.getIsDemo(),
-                profile.getAreas().stream().map(AreaResponse::from).toList(),
+                areaResponses,
                 services,
                 availabilities,
                 reviews

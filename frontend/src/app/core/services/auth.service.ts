@@ -26,9 +26,11 @@ export class AuthService {
   readonly currentUser = this._currentUser.asReadonly();
   readonly isAuthenticated = computed(() => {
     const token = this._token();
-    return this._currentUser() !== null && !!token && !this.isTokenExpired(token);
+    return this._currentUser() !== null && token !== null && !this.isTokenExpired(token);
   });
-  readonly userRole = computed<UserRole | null>(() => (this.isAuthenticated() ? (this._currentUser()?.role ?? null) : null));
+  readonly userRole = computed<UserRole | null>(() =>
+    this.isAuthenticated() ? (this._currentUser()?.role ?? null) : null
+  );
 
   register(payload: RegisterRequest): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiUrl}/register`, payload).pipe(
@@ -45,7 +47,7 @@ export class AuthService {
   updateProfile(payload: { firstName: string; lastName: string; phone?: string }): Observable<User> {
     return this.http.put<User>(`${this.apiUrl}/me`, payload).pipe(
       tap((user) => {
-        this.safeSetItem(USER_KEY, JSON.stringify(user));
+        localStorage.setItem(USER_KEY, JSON.stringify(user));
         this._currentUser.set(user);
       })
     );
@@ -64,10 +66,7 @@ export class AuthService {
   }
 
   logout(redirectTo: string | null = '/login', queryParams?: Params): void {
-    this.safeRemoveItem(TOKEN_KEY);
-    this.safeRemoveItem(USER_KEY);
-    this._token.set(null);
-    this._currentUser.set(null);
+    this.clearSession();
     if (redirectTo) {
       this.router.navigate([redirectTo], queryParams ? { queryParams } : undefined);
     }
@@ -77,10 +76,7 @@ export class AuthService {
     const token = this._token();
     if (!token) return null;
     if (this.isTokenExpired(token)) {
-      this.safeRemoveItem(TOKEN_KEY);
-      this.safeRemoveItem(USER_KEY);
-      this._token.set(null);
-      this._currentUser.set(null);
+      this.clearSession();
       return null;
     }
     return token;
@@ -88,6 +84,7 @@ export class AuthService {
 
   isTokenExpired(token: string): boolean {
     try {
+      // Décode la partie payload du JWT (format header.payload.signature) pour lire "exp"
       const parts = token.split('.');
       if (parts.length !== 3) return true;
       const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -111,18 +108,25 @@ export class AuthService {
   }
 
   private persistSession(res: AuthResponse): void {
-    this.safeSetItem(TOKEN_KEY, res.accessToken);
-    this.safeSetItem(USER_KEY, JSON.stringify(res.user));
+    localStorage.setItem(TOKEN_KEY, res.accessToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
     this._token.set(res.accessToken);
     this._currentUser.set(res.user);
   }
 
+  private clearSession(): void {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    this._token.set(null);
+    this._currentUser.set(null);
+  }
+
   private readValidStoredToken(): string | null {
-    const token = this.safeGetItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return null;
     if (this.isTokenExpired(token)) {
-      this.safeRemoveItem(TOKEN_KEY);
-      this.safeRemoveItem(USER_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
       return null;
     }
     return token;
@@ -130,34 +134,10 @@ export class AuthService {
 
   private readStoredUser(): User | null {
     try {
-      const raw = this.safeGetItem(USER_KEY);
+      const raw = localStorage.getItem(USER_KEY);
       return raw ? (JSON.parse(raw) as User) : null;
     } catch {
       return null;
-    }
-  }
-
-  private safeGetItem(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-
-  private safeSetItem(key: string, value: string): void {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      return;
-    }
-  }
-
-  private safeRemoveItem(key: string): void {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      return;
     }
   }
 }

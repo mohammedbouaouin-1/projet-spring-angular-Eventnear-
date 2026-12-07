@@ -1,5 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -18,24 +17,47 @@ import {
   ServiceOffering,
   VerificationStatus
 } from '../../core/models/professional.models';
-import { BookingItem, ProposalItem, ProposalStatus, QuoteRequestItem } from '../../core/models/planner.models';
+import {
+  BookingItem,
+  ProposalItem,
+  QuoteRequestItem,
+  QuoteRequestStatus
+} from '../../core/models/planner.models';
 import { extractApiError } from '../../core/utils/api-error.util';
-import { formatBookingStatus, getInitials } from '../../core/utils/formatters';
-import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
+import {
+  daysFromTodayIso,
+  formatBookingStatus,
+  formatPriceType,
+  formatProposalStatus,
+  formatQuoteRequestStatus,
+  getInitials
+} from '../../core/utils/formatters';
+import { ConfirmDialogComponent, ConfirmDialogConfig } from '../../shared/components/confirm-dialog.component';
+import { IconComponent } from '../../shared/components/icon.component';
 import { KpiCardComponent } from '../../shared/components/kpi-card.component';
 
 type ProTab = 'profile' | 'services' | 'availabilities' | 'requests' | 'bookings' | 'reviews';
 
+const VALID_TABS: ProTab[] = ['profile', 'services', 'availabilities', 'requests', 'bookings', 'reviews'];
+
 @Component({
   selector: 'app-pro-workspace',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, DatePipe, DecimalPipe, ConfirmDialogComponent, KpiCardComponent],
+  imports: [
+    ReactiveFormsModule,
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    DecimalPipe,
+    ConfirmDialogComponent,
+    IconComponent,
+    KpiCardComponent
+  ],
   templateUrl: './pro-workspace.component.html',
   styleUrl: './pro-workspace.component.css'
 })
 export class ProWorkspaceComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly referentialService = inject(ReferentialService);
   private readonly proService = inject(ProfessionalService);
   private readonly plannerService = inject(PlannerService);
@@ -43,13 +65,7 @@ export class ProWorkspaceComponent implements OnInit {
   protected readonly auth = inject(AuthService);
 
   protected readonly activeTab = signal<ProTab>('profile');
-  protected readonly pendingConfirm = signal<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    tone: 'danger' | 'accent';
-    run: () => void;
-  } | null>(null);
+  protected readonly pendingConfirm = signal<ConfirmDialogConfig | null>(null);
   protected readonly cities = signal<City[]>([]);
   protected readonly categories = signal<Category[]>([]);
   protected readonly profile = signal<ProfessionalDetail | null>(null);
@@ -60,12 +76,37 @@ export class ProWorkspaceComponent implements OnInit {
   protected readonly proposals = signal<ProposalItem[]>([]);
   protected readonly bookings = signal<BookingItem[]>([]);
   protected readonly stats = signal<ProStats | null>(null);
+
   protected readonly selectedAreaCityIds = signal<Set<number>>(new Set());
   private readonly areaDetailsByCity = new Map<number, { travelFee?: number | null; note?: string | null }>();
+
   protected readonly editingServiceId = signal<number | null>(null);
   protected readonly selectedRequestId = signal<number | null>(null);
   protected readonly cancellingBookingId = signal<number | null>(null);
   protected cancelReason = '';
+
+  protected readonly formatBookingStatus = formatBookingStatus;
+  protected readonly formatPriceType = formatPriceType;
+  protected readonly formatProposalStatus = formatProposalStatus;
+
+  protected readonly displayTitle = computed(() => {
+    const businessName = this.profile()?.businessName;
+    if (businessName) return businessName;
+    const user = this.auth.currentUser();
+    return user ? `${user.firstName} ${user.lastName}`.trim() : 'Mon espace pro';
+  });
+
+  protected readonly previewCoverUrl = computed(() => {
+    const ordered = [...this.services()].sort((a, b) => a.id - b.id);
+    for (const service of ordered) {
+      for (const img of service.images ?? []) {
+        if (img.imageUrl) {
+          return this.resolveImg(img.imageUrl);
+        }
+      }
+    }
+    return '';
+  });
 
   protected readonly activeRequest = computed<QuoteRequestItem | null>(() => {
     const list = this.quoteRequests();
@@ -77,14 +118,20 @@ export class ProWorkspaceComponent implements OnInit {
   protected readonly completeness = computed<{ percent: number; nextHint: string; nextTab: ProTab } | null>(() => {
     const p = this.profile();
     if (!p) return null;
-    const photoCount = this.services().reduce((sum, s) => sum + (s.images?.length ?? 0), 0);
+
+    let photoCount = 0;
+    for (const s of this.services()) {
+      photoCount += s.images?.length ?? 0;
+    }
+
     const checks: { ok: boolean; hint: string; tab: ProTab }[] = [
-      { ok: !!p.businessName && !!p.primaryCityId, hint: 'Renseignez votre nom commercial et votre ville.', tab: 'profile' },
-      { ok: !!(p.description && p.description.trim().length >= 20), hint: 'Ajoutez une courte présentation de votre activité.', tab: 'profile' },
-      { ok: !!(p.address || p.instagramHandle || p.websiteUrl), hint: 'Ajoutez votre adresse ou compte Instagram.', tab: 'profile' },
+      { ok: Boolean(p.businessName && p.primaryCityId), hint: 'Renseignez votre nom commercial et votre ville.', tab: 'profile' },
+      { ok: Boolean(p.description && p.description.trim().length >= 20), hint: 'Ajoutez une courte présentation de votre activité.', tab: 'profile' },
+      { ok: Boolean(p.address || p.instagramHandle || p.websiteUrl), hint: 'Ajoutez votre adresse ou compte Instagram.', tab: 'profile' },
       { ok: this.services().length > 0, hint: 'Publiez au moins une prestation tarifée.', tab: 'services' },
       { ok: photoCount >= 2, hint: 'Ajoutez au moins 2 photos pour enrichir votre vitrine.', tab: 'services' }
     ];
+
     const done = checks.filter((c) => c.ok).length;
     const firstMissing = checks.find((c) => !c.ok);
     return {
@@ -127,22 +174,19 @@ export class ProWorkspaceComponent implements OnInit {
   ngOnInit(): void {
     this.referentialService.getCities().subscribe({ next: (d) => this.cities.set(d), error: () => {} });
     this.referentialService.getCategories().subscribe({ next: (d) => this.categories.set(d), error: () => {} });
-    this.route.queryParamMap
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((qp) => {
-        const tab = qp.get('tab') as ProTab | null;
-        const validTabs: ProTab[] = ['profile', 'services', 'availabilities', 'requests', 'bookings', 'reviews'];
-        if (tab && validTabs.includes(tab)) {
-          this.activeTab.set(tab);
-        }
-      });
+    this.route.queryParamMap.subscribe((qp) => {
+      const tab = qp.get('tab') as ProTab | null;
+      if (tab && VALID_TABS.includes(tab)) {
+        this.activeTab.set(tab);
+      }
+    });
     this.loadProfile();
   }
 
   executePendingConfirm(): void {
     const action = this.pendingConfirm();
     this.pendingConfirm.set(null);
-    action?.run();
+    action?.onConfirm();
   }
 
   askDeleteService(s: ServiceOffering): void {
@@ -151,7 +195,7 @@ export class ProWorkspaceComponent implements OnInit {
       message: `La prestation « ${s.title} » et ses photos associées seront supprimées de votre vitrine.`,
       confirmLabel: 'Supprimer',
       tone: 'danger',
-      run: () => this.deleteService(s.id)
+      onConfirm: () => this.deleteService(s.id)
     });
   }
 
@@ -161,7 +205,7 @@ export class ProWorkspaceComponent implements OnInit {
       message: `L'organisateur ${qr.organizerName} sera informé que vous ne donnez pas suite pour « ${qr.eventTitle} ».`,
       confirmLabel: 'Décliner',
       tone: 'danger',
-      run: () => this.declineRequest(qr.id)
+      onConfirm: () => this.declineRequest(qr.id)
     });
   }
 
@@ -171,7 +215,7 @@ export class ProWorkspaceComponent implements OnInit {
       message: `Votre devis de ${prop.proposedPrice} DH pour « ${prop.eventTitle} » ne pourra plus être accepté par l'organisateur.`,
       confirmLabel: 'Retirer',
       tone: 'danger',
-      run: () => this.withdrawProposal(prop.id)
+      onConfirm: () => this.withdrawProposal(prop.id)
     });
   }
 
@@ -192,49 +236,22 @@ export class ProWorkspaceComponent implements OnInit {
   }
 
   startReply(qr: QuoteRequestItem): void {
-    const in14Days = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
     this.proposalForm.reset({
       proposedPrice: qr.budgetHint ?? 0,
       includedServices: qr.serviceTitle ?? '',
       conditions: '',
-      validUntil: in14Days
-    });
-  }
-
-  private loadProfile(): void {
-    this.proService.getMyProfile().subscribe({
-      next: (data) => {
-        this.profile.set(data);
-        this.services.set(data.services);
-        this.availabilities.set(data.upcomingUnavailableDates);
-        this.reviews.set(data.reviews ?? []);
-        this.profileForm.patchValue({
-          businessName: data.businessName,
-          primaryCityId: String(data.primaryCityId),
-          description: data.description ?? '',
-          address: data.address ?? '',
-          instagramHandle: data.instagramHandle ?? '',
-          websiteUrl: data.websiteUrl ?? ''
-        });
-        this.areaDetailsByCity.clear();
-        for (const area of data.areas) {
-          this.areaDetailsByCity.set(area.cityId, { travelFee: area.travelFee ?? null, note: area.note ?? null });
-        }
-        this.selectedAreaCityIds.set(new Set(data.areas.map((a) => a.cityId)));
-        this.refreshQuoteRequests();
-        this.refreshProposals();
-        this.refreshBookings();
-        this.refreshStats();
-      },
-      error: () => this.profile.set(null)
+      validUntil: daysFromTodayIso(14)
     });
   }
 
   toggleAreaCity(cityId: number): void {
-    const set = new Set(this.selectedAreaCityIds());
-    if (set.has(cityId)) set.delete(cityId);
-    else set.add(cityId);
-    this.selectedAreaCityIds.set(set);
+    const next = new Set(this.selectedAreaCityIds());
+    if (next.has(cityId)) {
+      next.delete(cityId);
+    } else {
+      next.add(cityId);
+    }
+    this.selectedAreaCityIds.set(next);
   }
 
   saveProfile(): void {
@@ -242,6 +259,7 @@ export class ProWorkspaceComponent implements OnInit {
       this.profileForm.markAllAsTouched();
       return;
     }
+
     const raw = this.profileForm.getRawValue();
     const primaryId = Number(raw.primaryCityId);
     const areas = Array.from(this.selectedAreaCityIds())
@@ -254,6 +272,7 @@ export class ProWorkspaceComponent implements OnInit {
           note: meta?.note ?? undefined
         };
       });
+
     this.proService.saveMyProfile({
       businessName: raw.businessName,
       primaryCityId: primaryId,
@@ -264,15 +283,7 @@ export class ProWorkspaceComponent implements OnInit {
       areas
     }).subscribe({
       next: (saved) => {
-        this.profile.set(saved);
-        this.services.set(saved.services);
-        this.availabilities.set(saved.upcomingUnavailableDates);
-        this.reviews.set(saved.reviews ?? []);
-        this.areaDetailsByCity.clear();
-        for (const area of saved.areas) {
-          this.areaDetailsByCity.set(area.cityId, { travelFee: area.travelFee ?? null, note: area.note ?? null });
-        }
-        this.selectedAreaCityIds.set(new Set(saved.areas.map((a) => a.cityId)));
+        this.applyProfile(saved);
         this.refreshStats();
         this.toast.success('Profil professionnel enregistré.');
       },
@@ -285,6 +296,7 @@ export class ProWorkspaceComponent implements OnInit {
       this.serviceForm.markAllAsTouched();
       return;
     }
+
     const raw = this.serviceForm.getRawValue();
     const payload = {
       categoryId: Number(raw.categoryId),
@@ -297,15 +309,15 @@ export class ProWorkspaceComponent implements OnInit {
     };
 
     const editId = this.editingServiceId();
-    const obs = editId ? this.proService.updateService(editId, payload) : this.proService.createService(payload);
-    obs.subscribe({
+    const request$ = editId ? this.proService.updateService(editId, payload) : this.proService.createService(payload);
+    request$.subscribe({
       next: () => {
         this.cancelEditService();
         this.refreshServices();
         this.refreshStats();
         this.toast.success(editId ? 'Prestation mise à jour.' : 'Prestation ajoutée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Erreur sur la prestation.')
+      error: (err) => this.toast.error(extractApiError(err, 'Erreur sur la prestation.'))
     });
   }
 
@@ -323,7 +335,14 @@ export class ProWorkspaceComponent implements OnInit {
 
   cancelEditService(): void {
     this.editingServiceId.set(null);
-    this.serviceForm.reset({ categoryId: '', title: '', priceType: 'FIXED', minPrice: '', maxPrice: '', description: '' });
+    this.serviceForm.reset({
+      categoryId: '',
+      title: '',
+      priceType: 'FIXED',
+      minPrice: '',
+      maxPrice: '',
+      description: ''
+    });
   }
 
   deleteService(id: number): void {
@@ -333,7 +352,7 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshStats();
         this.toast.info('Prestation supprimée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Suppression impossible.')
+      error: (err) => this.toast.error(extractApiError(err, 'Suppression impossible.'))
     });
   }
 
@@ -341,12 +360,13 @@ export class ProWorkspaceComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+
     this.proService.uploadServiceImage(serviceId, file).subscribe({
       next: () => {
         this.refreshServices();
         this.toast.success('Photo ajoutée au portfolio.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Upload échoué (JPEG/PNG/WEBP, 5 Mo max).')
+      error: (err) => this.toast.error(extractApiError(err, 'Upload échoué (JPEG/PNG/WEBP, 5 Mo max).'))
     });
     input.value = '';
   }
@@ -370,7 +390,7 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshAvailabilities();
         this.toast.success('Date marquée indisponible.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Erreur lors du blocage.')
+      error: (err) => this.toast.error(extractApiError(err, 'Erreur lors du blocage.'))
     });
   }
 
@@ -380,7 +400,7 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshAvailabilities();
         this.toast.info('Date libérée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Impossible de libérer cette date.')
+      error: (err) => this.toast.error(extractApiError(err, 'Impossible de libérer cette date.'))
     });
   }
 
@@ -389,6 +409,7 @@ export class ProWorkspaceComponent implements OnInit {
       this.proposalForm.markAllAsTouched();
       return;
     }
+
     const raw = this.proposalForm.getRawValue();
     this.plannerService.submitProposal(quoteRequestId, {
       proposedPrice: Number(raw.proposedPrice),
@@ -413,7 +434,19 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshQuoteRequests();
         this.toast.info('Demande déclinée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Action impossible.')
+      error: (err) => this.toast.error(extractApiError(err, 'Action impossible.'))
+    });
+  }
+
+  withdrawProposal(proposalId: number): void {
+    this.plannerService.withdrawProposal(proposalId).subscribe({
+      next: () => {
+        this.toast.info('Proposition retirée.');
+        this.refreshProposals();
+        this.refreshQuoteRequests();
+        this.refreshStats();
+      },
+      error: (err) => this.toast.error(extractApiError(err, 'Impossible de retirer cette proposition.'))
     });
   }
 
@@ -425,7 +458,7 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshStats();
         this.toast.success('Réservation confirmée et date bloquée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Confirmation impossible.')
+      error: (err) => this.toast.error(extractApiError(err, 'Confirmation impossible.'))
     });
   }
 
@@ -443,7 +476,7 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshStats();
         this.toast.info('Réservation annulée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Annulation impossible.')
+      error: (err) => this.toast.error(extractApiError(err, 'Annulation impossible.'))
     });
   }
 
@@ -454,42 +487,23 @@ export class ProWorkspaceComponent implements OnInit {
         this.refreshStats();
         this.toast.success('Réservation clôturée.');
       },
-      error: (err) => this.toast.error(err?.error?.message ?? "Clôture impossible avant la date de l'événement.")
+      error: (err) => this.toast.error(extractApiError(err, "Clôture impossible avant la date de l'événement."))
     });
   }
 
   formatVerification(status: VerificationStatus): string {
-    const labels: Record<VerificationStatus, string> = {
-      VERIFIED: 'Profil vérifié',
-      PENDING: 'En attente de validation',
-      REJECTED: 'Profil à corriger'
-    };
-    return labels[status];
+    if (status === 'VERIFIED') return 'Profil vérifié';
+    if (status === 'REJECTED') return 'Profil à corriger';
+    return 'En attente de validation';
   }
 
-  formatPriceType(type: PriceType): string {
-    const labels: Record<PriceType, string> = {
-      FIXED: 'Prix fixe',
-      STARTING_FROM: 'À partir de',
-      INDICATIVE: 'Indicatif',
-      PER_GUEST: 'Par invité',
-      ON_QUOTE: 'Sur devis'
-    };
-    return labels[type];
+  formatQuoteStatus(status: QuoteRequestStatus): string {
+    return formatQuoteRequestStatus(status, 'pro');
   }
 
-  formatQuoteRequestStatus(status: string): string {
-    const labels: Record<string, string> = {
-      SENT: 'Reçue',
-      QUOTED: 'Devis envoyé',
-      DECLINED: 'Déclinée',
-      CANCELLED: 'Annulée',
-      EXPIRED: 'Expirée'
-    };
-    return labels[status] ?? status;
+  proposalForRequest(quoteRequestId: number): ProposalItem | null {
+    return this.proposals().find((p) => p.quoteRequestId === quoteRequestId) ?? null;
   }
-
-  readonly formatBookingStatus = formatBookingStatus;
 
   resolveImg(url: string): string {
     return this.proService.resolveImageUrl(url) ?? '';
@@ -500,14 +514,6 @@ export class ProWorkspaceComponent implements OnInit {
     return this.cities().filter((c) => c.id !== primaryId);
   }
 
-  previewCoverUrl(): string {
-    const ordered = [...this.services()].sort((a, b) => a.id - b.id);
-    const firstImg = ordered
-      .flatMap((s) => s.images ?? [])
-      .find((i) => !!i.imageUrl);
-    return firstImg ? this.resolveImg(firstImg.imageUrl) : '';
-  }
-
   previewInitials(): string {
     return getInitials(this.profileForm.controls.businessName.value, 'EN');
   }
@@ -515,6 +521,42 @@ export class ProWorkspaceComponent implements OnInit {
   previewCityName(): string {
     const id = Number(this.profileForm.controls.primaryCityId.value);
     return this.cities().find((c) => c.id === id)?.name ?? 'Ville principale';
+  }
+
+  private loadProfile(): void {
+    this.proService.getMyProfile().subscribe({
+      next: (data) => {
+        this.applyProfile(data);
+        this.profileForm.patchValue({
+          businessName: data.businessName,
+          primaryCityId: String(data.primaryCityId),
+          description: data.description ?? '',
+          address: data.address ?? '',
+          instagramHandle: data.instagramHandle ?? '',
+          websiteUrl: data.websiteUrl ?? ''
+        });
+        this.refreshQuoteRequests();
+        this.refreshProposals();
+        this.refreshBookings();
+        this.refreshStats();
+      },
+      error: () => this.profile.set(null)
+    });
+  }
+
+  private applyProfile(data: ProfessionalDetail): void {
+    this.profile.set(data);
+    this.services.set(data.services);
+    this.availabilities.set(data.upcomingUnavailableDates);
+    this.reviews.set(data.reviews ?? []);
+
+    this.areaDetailsByCity.clear();
+    const cityIds = new Set<number>();
+    for (const area of data.areas) {
+      this.areaDetailsByCity.set(area.cityId, { travelFee: area.travelFee ?? null, note: area.note ?? null });
+      cityIds.add(area.cityId);
+    }
+    this.selectedAreaCityIds.set(cityIds);
   }
 
   private refreshServices(): void {
@@ -536,33 +578,6 @@ export class ProWorkspaceComponent implements OnInit {
       },
       error: () => {}
     });
-  }
-
-  proposalForRequest(quoteRequestId: number): ProposalItem | null {
-    return this.proposals().find((p) => p.quoteRequestId === quoteRequestId) ?? null;
-  }
-
-  withdrawProposal(proposalId: number): void {
-    this.plannerService.withdrawProposal(proposalId).subscribe({
-      next: () => {
-        this.toast.info('Proposition retirée.');
-        this.refreshProposals();
-        this.refreshQuoteRequests();
-        this.refreshStats();
-      },
-      error: (err) => this.toast.error(extractApiError(err, 'Impossible de retirer cette proposition.'))
-    });
-  }
-
-  formatProposalStatus(status: ProposalStatus): string {
-    const labels: Record<ProposalStatus, string> = {
-      PENDING: 'En attente',
-      ACCEPTED: 'Acceptée',
-      REJECTED: 'Refusée',
-      WITHDRAWN: 'Retirée',
-      EXPIRED: 'Expirée'
-    };
-    return labels[status] ?? status;
   }
 
   private refreshProposals(): void {

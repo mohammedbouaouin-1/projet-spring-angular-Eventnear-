@@ -13,13 +13,18 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { ReferentialService } from '../../core/services/referential.service';
 import { extractApiError } from '../../core/utils/api-error.util';
-import { getInitials } from '../../core/utils/formatters';
+import {
+  formatModerationStatus,
+  formatRoleLabel,
+  formatVerificationStatus,
+  getInitials
+} from '../../core/utils/formatters';
 import { User, UserRole } from '../../core/models/auth.models';
 import { ModerationStatus, ReviewItem, VerificationStatus } from '../../core/models/professional.models';
 import { KpiCardComponent } from '../../shared/components/kpi-card.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { IconComponent } from '../../shared/components/icon.component';
-import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
+import { ConfirmDialogComponent, ConfirmDialogConfig } from '../../shared/components/confirm-dialog.component';
 
 type AdminTab = 'overview' | 'professionals' | 'referentials' | 'moderation';
 type ProStatusFilter = 'ALL' | VerificationStatus;
@@ -55,57 +60,68 @@ export class AdminWorkspaceComponent implements OnInit {
   protected readonly cities = signal<AdminCity[]>([]);
   protected readonly categories = signal<AdminCategory[]>([]);
   protected readonly eventTypes = signal<AdminEventType[]>([]);
+
   protected readonly proQuery = signal('');
   protected readonly proStatusFilter = signal<ProStatusFilter>('ALL');
   protected readonly reviewStatusFilter = signal<ReviewStatusFilter>('ALL');
   protected readonly userQuery = signal('');
   protected readonly userRoleFilter = signal<UserRoleFilter>('ALL');
-  protected readonly pendingConfirm = signal<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    tone: 'danger' | 'accent';
-    run: () => void;
-  } | null>(null);
+  protected readonly pendingConfirm = signal<ConfirmDialogConfig | null>(null);
 
   protected newCityName = '';
   protected newCategoryName = '';
   protected newEventTypeName = '';
 
-  protected readonly pendingPros = computed(
-    () => this.professionals().filter((p) => p.verificationStatus === 'PENDING')
-  );
-  protected readonly pendingCount = computed(() => this.pendingPros().length);
-  protected readonly verifiedCount = computed(
-    () => this.professionals().filter((p) => p.verificationStatus === 'VERIFIED').length
-  );
-  protected readonly rejectedCount = computed(
-    () => this.professionals().filter((p) => p.verificationStatus === 'REJECTED').length
+  protected readonly initials = getInitials;
+  protected readonly formatVerificationStatus = formatVerificationStatus;
+  protected readonly formatModerationStatus = formatModerationStatus;
+  protected readonly formatRole = formatRoleLabel;
+
+  protected readonly pendingPros = computed(() =>
+    this.professionals().filter((p) => p.verificationStatus === 'PENDING')
   );
 
-  protected readonly publishedReviewsCount = computed(
-    () => this.reviews().filter((r) => r.moderationStatus === 'PUBLISHED').length
-  );
-  protected readonly flaggedReviewsCount = computed(
-    () => this.reviews().filter((r) => r.moderationStatus === 'FLAGGED').length
-  );
-  protected readonly hiddenReviewsCount = computed(
-    () => this.reviews().filter((r) => r.moderationStatus === 'HIDDEN').length
-  );
+  protected readonly proCounts = computed(() => {
+    let pending = 0;
+    let verified = 0;
+    let rejected = 0;
+    for (const p of this.professionals()) {
+      if (p.verificationStatus === 'PENDING') pending++;
+      else if (p.verificationStatus === 'VERIFIED') verified++;
+      else if (p.verificationStatus === 'REJECTED') rejected++;
+    }
+    return { pending, verified, rejected };
+  });
 
-  protected readonly activeCitiesCount = computed(() => this.cities().filter((c) => c.active).length);
-  protected readonly activeCategoriesCount = computed(() => this.categories().filter((c) => c.active).length);
-  protected readonly activeEventTypesCount = computed(() => this.eventTypes().filter((e) => e.active).length);
+  protected readonly reviewCounts = computed(() => {
+    let published = 0;
+    let flagged = 0;
+    let hidden = 0;
+    for (const r of this.reviews()) {
+      if (r.moderationStatus === 'PUBLISHED') published++;
+      else if (r.moderationStatus === 'FLAGGED') flagged++;
+      else if (r.moderationStatus === 'HIDDEN') hidden++;
+    }
+    return { published, flagged, hidden };
+  });
 
-  protected readonly organizerUsersCount = computed(
-    () => this.users().filter((u) => u.role === 'ORGANIZER').length
-  );
-  protected readonly proUsersCount = computed(
-    () => this.users().filter((u) => u.role === 'PROFESSIONAL').length
-  );
-  protected readonly adminAccountsCount = computed(
-    () => this.users().filter((u) => u.role === 'ADMIN').length
-  );
+  protected readonly userCounts = computed(() => {
+    let organizers = 0;
+    let professionals = 0;
+    let admins = 0;
+    for (const u of this.users()) {
+      if (u.role === 'ORGANIZER') organizers++;
+      else if (u.role === 'PROFESSIONAL') professionals++;
+      else if (u.role === 'ADMIN') admins++;
+    }
+    return { organizers, professionals, admins };
+  });
+
+  protected readonly refCounts = computed(() => ({
+    cities: this.cities().filter((c) => c.active).length,
+    categories: this.categories().filter((c) => c.active).length,
+    eventTypes: this.eventTypes().filter((e) => e.active).length
+  }));
 
   protected readonly verificationRate = computed(() => {
     const s = this.stats();
@@ -163,7 +179,7 @@ export class AdminWorkspaceComponent implements OnInit {
       return (
         `${u.firstName} ${u.lastName}`.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        this.formatRole(u.role).toLowerCase().includes(q)
+        formatRoleLabel(u.role).toLowerCase().includes(q)
       );
     });
   });
@@ -175,7 +191,7 @@ export class AdminWorkspaceComponent implements OnInit {
   executePendingConfirm(): void {
     const action = this.pendingConfirm();
     this.pendingConfirm.set(null);
-    action?.run();
+    action?.onConfirm();
   }
 
   askRejectPro(p: AdminProfessional): void {
@@ -184,7 +200,7 @@ export class AdminWorkspaceComponent implements OnInit {
       message: `Le profil « ${p.businessName} » ne sera plus visible publiquement dans le catalogue.`,
       confirmLabel: 'Rejeter',
       tone: 'danger',
-      run: () => this.verifyPro(p.id, 'REJECTED')
+      onConfirm: () => this.verifyPro(p.id, 'REJECTED')
     });
   }
 
@@ -194,7 +210,7 @@ export class AdminWorkspaceComponent implements OnInit {
       message: `L'avis ${r.rating}/5 de ${r.organizerName} sur « ${r.professionalName} » sera masqué et exclu du calcul de la note moyenne.`,
       confirmLabel: 'Masquer',
       tone: 'danger',
-      run: () => this.moderateReview(r.id, 'HIDDEN')
+      onConfirm: () => this.moderateReview(r.id, 'HIDDEN')
     });
   }
 
@@ -208,7 +224,7 @@ export class AdminWorkspaceComponent implements OnInit {
       message: `${u.firstName} ${u.lastName} (${u.email}) ne pourra plus se connecter à la plateforme tant que son compte restera désactivé.`,
       confirmLabel: 'Désactiver',
       tone: 'danger',
-      run: () => this.toggleUser(u.id)
+      onConfirm: () => this.toggleUser(u.id)
     });
   }
 
@@ -226,33 +242,14 @@ export class AdminWorkspaceComponent implements OnInit {
     this.proStatusFilter.set('ALL');
   }
 
-  readonly initials = getInitials;
-
-  private loadAll(notify = false): void {
-    this.loading.set(true);
-    this.adminService.getStats().subscribe({
-      next: (d) => {
-        this.stats.set(d);
-        this.loading.set(false);
-        if (notify) this.toast.info('Données actualisées.');
-      },
-      error: () => this.loading.set(false)
-    });
-    this.adminService.listProfessionals().subscribe({ next: (d) => this.professionals.set(d), error: () => {} });
-    this.adminService.listUsers().subscribe({ next: (d) => this.users.set(d), error: () => {} });
-    this.adminService.listReviews().subscribe({ next: (d) => this.reviews.set(d), error: () => {} });
-    this.adminService.listCities().subscribe({ next: (d) => this.cities.set(d), error: () => {} });
-    this.adminService.listCategories().subscribe({ next: (d) => this.categories.set(d), error: () => {} });
-    this.adminService.listEventTypes().subscribe({ next: (d) => this.eventTypes.set(d), error: () => {} });
-  }
-
   verifyPro(id: number, status: VerificationStatus): void {
     this.adminService.verifyProfessional(id, status).subscribe({
       next: () => {
         this.toast.success(status === 'VERIFIED' ? 'Prestataire validé avec succès.' : 'Profil prestataire rejeté.');
-        this.loadAll();
+        this.loadProfessionals();
+        this.loadStats();
       },
-      error: (err) => this.toast.error(err?.error?.message ?? 'Action impossible pour le moment.')
+      error: (err) => this.toast.error(extractApiError(err, 'Action impossible pour le moment.'))
     });
   }
 
@@ -260,7 +257,8 @@ export class AdminWorkspaceComponent implements OnInit {
     this.adminService.moderateReview(id, status).subscribe({
       next: () => {
         this.toast.success(status === 'PUBLISHED' ? 'Avis publié.' : 'Avis masqué.');
-        this.loadAll();
+        this.loadReviews();
+        this.loadStats();
       },
       error: (err) => this.toast.error(extractApiError(err, 'Modération impossible pour le moment.'))
     });
@@ -270,7 +268,8 @@ export class AdminWorkspaceComponent implements OnInit {
     this.adminService.toggleUserActive(id).subscribe({
       next: () => {
         this.toast.info('Statut du compte mis à jour.');
-        this.loadAll();
+        this.loadUsers();
+        this.loadStats();
       },
       error: (err) => this.toast.error(extractApiError(err, 'Action impossible pour le moment.'))
     });
@@ -283,7 +282,7 @@ export class AdminWorkspaceComponent implements OnInit {
         this.newCityName = '';
         this.referentialService.invalidateCache();
         this.toast.success('Ville ajoutée.');
-        this.loadAll();
+        this.loadCities();
       },
       error: (err) => this.toast.error(extractApiError(err, "Impossible d'ajouter cette ville."))
     });
@@ -293,7 +292,7 @@ export class AdminWorkspaceComponent implements OnInit {
     this.adminService.toggleCity(id).subscribe({
       next: () => {
         this.referentialService.invalidateCache();
-        this.loadAll();
+        this.loadCities();
       },
       error: (err) => this.toast.error(extractApiError(err, 'Mise à jour de la ville impossible.'))
     });
@@ -306,7 +305,7 @@ export class AdminWorkspaceComponent implements OnInit {
         this.newCategoryName = '';
         this.referentialService.invalidateCache();
         this.toast.success('Catégorie ajoutée.');
-        this.loadAll();
+        this.loadCategories();
       },
       error: (err) => this.toast.error(extractApiError(err, "Impossible d'ajouter cette catégorie."))
     });
@@ -316,7 +315,7 @@ export class AdminWorkspaceComponent implements OnInit {
     this.adminService.toggleCategory(id).subscribe({
       next: () => {
         this.referentialService.invalidateCache();
-        this.loadAll();
+        this.loadCategories();
       },
       error: (err) => this.toast.error(extractApiError(err, 'Mise à jour de la catégorie impossible.'))
     });
@@ -329,7 +328,7 @@ export class AdminWorkspaceComponent implements OnInit {
         this.newEventTypeName = '';
         this.referentialService.invalidateCache();
         this.toast.success("Type d'événement ajouté.");
-        this.loadAll();
+        this.loadEventTypes();
       },
       error: (err) => this.toast.error(extractApiError(err, "Impossible d'ajouter ce type d'événement."))
     });
@@ -339,36 +338,55 @@ export class AdminWorkspaceComponent implements OnInit {
     this.adminService.toggleEventType(id).subscribe({
       next: () => {
         this.referentialService.invalidateCache();
-        this.loadAll();
+        this.loadEventTypes();
       },
       error: (err) => this.toast.error(extractApiError(err, "Mise à jour du type d'événement impossible."))
     });
   }
 
-  formatVerificationStatus(status: VerificationStatus): string {
-    const labels: Record<VerificationStatus, string> = {
-      PENDING: 'En attente',
-      VERIFIED: 'Vérifié',
-      REJECTED: 'Rejeté'
-    };
-    return labels[status];
+  private loadAll(notify = false): void {
+    this.loadStats(notify);
+    this.loadProfessionals();
+    this.loadUsers();
+    this.loadReviews();
+    this.loadCities();
+    this.loadCategories();
+    this.loadEventTypes();
   }
 
-  formatModerationStatus(status: ModerationStatus): string {
-    const labels: Record<ModerationStatus, string> = {
-      PUBLISHED: 'Publié',
-      HIDDEN: 'Masqué',
-      FLAGGED: 'Signalé'
-    };
-    return labels[status];
+  private loadStats(notify = false): void {
+    this.loading.set(true);
+    this.adminService.getStats().subscribe({
+      next: (data) => {
+        this.stats.set(data);
+        this.loading.set(false);
+        if (notify) this.toast.info('Données actualisées.');
+      },
+      error: () => this.loading.set(false)
+    });
   }
 
-  formatRole(role: string): string {
-    const labels: Record<string, string> = {
-      ORGANIZER: 'Organisateur',
-      PROFESSIONAL: 'Professionnel',
-      ADMIN: 'Administrateur'
-    };
-    return labels[role] ?? role;
+  private loadProfessionals(): void {
+    this.adminService.listProfessionals().subscribe({ next: (d) => this.professionals.set(d), error: () => {} });
+  }
+
+  private loadUsers(): void {
+    this.adminService.listUsers().subscribe({ next: (d) => this.users.set(d), error: () => {} });
+  }
+
+  private loadReviews(): void {
+    this.adminService.listReviews().subscribe({ next: (d) => this.reviews.set(d), error: () => {} });
+  }
+
+  private loadCities(): void {
+    this.adminService.listCities().subscribe({ next: (d) => this.cities.set(d), error: () => {} });
+  }
+
+  private loadCategories(): void {
+    this.adminService.listCategories().subscribe({ next: (d) => this.categories.set(d), error: () => {} });
+  }
+
+  private loadEventTypes(): void {
+    this.adminService.listEventTypes().subscribe({ next: (d) => this.eventTypes.set(d), error: () => {} });
   }
 }

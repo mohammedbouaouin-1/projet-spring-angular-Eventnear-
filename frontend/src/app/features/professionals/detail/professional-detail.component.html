@@ -1,21 +1,21 @@
 @if (loading()) {
   <div class="container detail-page">
-    <div class="skeleton" style="height: 16px; width: 220px; margin-bottom: 1.25rem"></div>
-    <div class="skeleton" style="height: 38px; width: 340px; margin-bottom: 0.75rem"></div>
-    <div class="skeleton" style="height: 18px; width: 280px; margin-bottom: 1.5rem"></div>
-    <div class="skeleton" style="height: 440px; border-radius: 18px; margin-bottom: 2.25rem"></div>
+    <div class="skeleton sk-crumb"></div>
+    <div class="skeleton sk-title"></div>
+    <div class="skeleton sk-sub"></div>
+    <div class="skeleton sk-gallery"></div>
     <div class="detail-grid">
-      <div class="skeleton" style="height: 300px; border-radius: 14px"></div>
-      <div class="skeleton" style="height: 340px; border-radius: 18px"></div>
+      <div class="skeleton sk-main"></div>
+      <div class="skeleton sk-side"></div>
     </div>
   </div>
 } @else if (error()) {
   <div class="container detail-page">
     <a routerLink="/explore" class="crumb-back">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      <app-icon name="arrow-left" [size]="15" />
       Retour au catalogue
     </a>
-    <div class="alert-error" style="margin-top: 1rem">{{ error() }}</div>
+    <div class="alert-error error-gap">{{ error() }}</div>
   </div>
 } @else if (pro(); as p) {
   <div class="container detail-page">
@@ -32,19 +32,12 @@
 
       <div class="top-actions">
         <button type="button" class="ghost-action" [class.copied]="linkCopied()" (click)="copyShareLink()">
-          @if (linkCopied()) {
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-            Lien copié
-          } @else {
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-            Partager
-          }
+          <app-icon [name]="linkCopied() ? 'check' : 'share'" [size]="15" />
+          {{ linkCopied() ? 'Lien copié' : 'Partager' }}
         </button>
         @if (auth.userRole() === 'ORGANIZER') {
           <button type="button" class="ghost-action" [class.saved]="isFavorite()" (click)="toggleFavorite()">
-            <svg width="15" height="15" viewBox="0 0 24 24" [attr.fill]="isFavorite() ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-            </svg>
+            <app-icon name="heart" [size]="15" [filled]="isFavorite()" />
             {{ isFavorite() ? 'Enregistré' : 'Enregistrer' }}
           </button>
         }
@@ -56,7 +49,7 @@
         <h1>{{ p.businessName }}</h1>
         @if (p.verificationStatus === 'VERIFIED') {
           <span class="verified-tag" title="Identité et informations contrôlées par EventNear">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <app-icon name="check" [size]="12" />
             Vérifié
           </span>
         }
@@ -71,13 +64,13 @@
           <span class="sep" aria-hidden="true">·</span>
         }
         <span class="meta-item">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <app-icon name="map-pin" [size]="14" />
           {{ formatLocation(p.primaryCityName, p.address) }}
         </span>
         @if (p.reviewCount > 0) {
           <span class="sep" aria-hidden="true">·</span>
           <button type="button" class="meta-rating" (click)="scrollToSection('avis')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2z"/></svg>
+            <app-icon name="star" [size]="14" [filled]="true" />
             <strong>{{ p.averageRating | number:'1.1-1' }}</strong>
             <span class="rating-link">({{ p.reviewCount }} avis)</span>
           </button>
@@ -114,11 +107,7 @@
         </section>
 
         <button type="button" class="all-photos-btn" (click)="openLightbox(0)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="5" r="1.8"/><circle cx="12" cy="5" r="1.8"/><circle cx="19" cy="5" r="1.8"/>
-            <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
-            <circle cx="5" cy="19" r="1.8"/><circle cx="12" cy="19" r="1.8"/><circle cx="19" cy="19" r="1.8"/>
-          </svg>
+          <app-icon name="grid" [size]="14" />
           {{ galleryPhotos().length > 1 ? ('Voir les ' + galleryPhotos().length + ' photos') : 'Agrandir' }}
         </button>
       </div>
@@ -212,12 +201,12 @@
                   </div>
                 </div>
 
-                @if (extractIncludedItems(service.description); as items) {
+                @if (includedItemsFor(service.id); as items) {
                   @if (items.length > 0) {
                     <ul class="included-list">
                       @for (item of items; track item) {
                         <li>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                          <app-icon name="check" [size]="14" />
                           <span>{{ item }}</span>
                         </li>
                       }
@@ -256,7 +245,7 @@
                     (click)="pickServiceForQuote(service)"
                   >
                     @if (selectedOfferId() === '' + service.id) {
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                      <app-icon name="check" [size]="13" />
                       Offre sélectionnée
                     } @else {
                       Choisir cette offre
@@ -345,16 +334,16 @@
             <div class="card cal-box">
               <div class="cal-head">
                 <button type="button" class="cal-nav" (click)="shiftMonth(-1)" aria-label="Mois précédent">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                  <app-icon name="chevron-left" [size]="15" />
                 </button>
                 <div class="cal-title-wrap">
-                  <strong class="cal-month">{{ calendarMonthLabel() }}</strong>
+                  <strong class="cal-month">{{ calendarBase() | date:'MMMM yyyy' }}</strong>
                   @if (!isCurrentMonth()) {
                     <button type="button" class="cal-today-btn" (click)="resetToCurrentMonth()">Aujourd'hui</button>
                   }
                 </div>
                 <button type="button" class="cal-nav" (click)="shiftMonth(1)" aria-label="Mois suivant">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  <app-icon name="chevron-right" [size]="15" />
                 </button>
               </div>
 
@@ -396,7 +385,7 @@
                   <ul class="busy-list">
                     @for (d of p.upcomingUnavailableDates.slice(0, 5); track d.id) {
                       <li>
-                        <span class="busy-date">{{ formatShortDate(d.unavailableDate) }}</span>
+                        <span class="busy-date">{{ formatLongDate(d.unavailableDate) }}</span>
                         <span class="busy-status" [class.is-booked]="d.status === 'BOOKED'">
                           {{ d.status === 'BOOKED' ? 'Réservée' : 'Bloquée' }}
                         </span>
@@ -405,7 +394,7 @@
                   </ul>
                 </div>
               } @else {
-                <p class="muted" style="margin: 0">
+                <p class="muted no-margin">
                   Aucune indisponibilité signalée sur les prochaines semaines. La date est verrouillée automatiquement dès la confirmation d'une réservation.
                 </p>
               }
@@ -443,9 +432,7 @@
                 <div>
                   <div class="stars-row" [attr.aria-label]="'Note de ' + p.averageRating + ' sur 5'">
                     @for (n of starScale; track n) {
-                      <svg width="15" height="15" viewBox="0 0 24 24" [attr.fill]="n <= roundedRating() ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2z"/>
-                      </svg>
+                      <app-icon name="star" [size]="15" [filled]="n <= roundedRating()" />
                     }
                   </div>
                   <span class="rating-sub">
@@ -479,11 +466,11 @@
                       <span class="rev-avatar" aria-hidden="true">{{ initialsOf(rev.organizerName) }}</span>
                       <div>
                         <strong>{{ rev.organizerName }}</strong>
-                        <span class="updated" style="display: block">{{ formatReviewMonth(rev.createdAt) }}</span>
+                        <span class="updated block-date">{{ rev.createdAt | date:'MMMM yyyy' }}</span>
                       </div>
                     </div>
                     <span class="rev-score" [attr.aria-label]="rev.rating + ' sur 5'">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2z"/></svg>
+                      <app-icon name="star" [size]="13" [filled]="true" />
                       {{ rev.rating }},0
                     </span>
                   </div>
@@ -497,7 +484,7 @@
               Les avis sont publiés exclusivement par des organisateurs ayant finalisé une prestation sur EventNear.
             </p>
           } @else {
-            <p class="muted" style="margin: 0">
+            <p class="muted no-margin">
               @if (p.reviewCount > 0) {
                 Les évaluations détaillées sont publiées exclusivement après une réservation finalisée sur EventNear.
               } @else {
@@ -616,13 +603,13 @@
               <div class="direct-links">
                 @if (p.phone) {
                   <a [href]="'tel:' + p.phone" class="direct-item">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                    <app-icon name="phone" [size]="15" />
                     <span>{{ formatPhone(p.phone) }}</span>
                   </a>
                 }
                 @if (p.instagramHandle) {
                   <a [href]="instagramUrl(p.instagramHandle)" target="_blank" rel="noopener" class="direct-item">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+                    <app-icon name="instagram" [size]="15" />
                     <span>{{ p.instagramHandle }}</span>
                   </a>
                 }
@@ -632,15 +619,15 @@
 
           <ul class="trust-list">
             <li>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+              <app-icon name="check" [size]="13" />
               Demande gratuite et sans engagement
             </li>
             <li>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+              <app-icon name="check" [size]="13" />
               Tarifs transparents en dirhams (DH)
             </li>
             <li>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+              <app-icon name="check" [size]="13" />
               Échange direct avec le prestataire
             </li>
           </ul>
@@ -673,44 +660,11 @@
     </button>
   </div>
 
-  @if (lightboxIndex() !== null && galleryPhotos().length > 0) {
-    <div class="lightbox" role="dialog" aria-modal="true" aria-label="Galerie photos" (click)="closeLightbox()">
-      <div class="lb-topbar" (click)="$event.stopPropagation()">
-        <span class="lb-brand">{{ p.businessName }}</span>
-        <span class="lb-counter">{{ lightboxIndex()! + 1 }} / {{ galleryPhotos().length }}</span>
-        <button type="button" class="lb-close" aria-label="Fermer la galerie" (click)="closeLightbox()">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      @if (galleryPhotos().length > 1) {
-        <button type="button" class="lb-nav prev" aria-label="Photo précédente" (click)="$event.stopPropagation(); prevLightbox()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-        </button>
-      }
-
-      <div class="lb-center" (click)="$event.stopPropagation()">
-        <figure class="lb-figure">
-          <img [src]="galleryPhotos()[lightboxIndex()!].url" [alt]="galleryPhotos()[lightboxIndex()!].caption" />
-          <figcaption>{{ galleryPhotos()[lightboxIndex()!].caption }}</figcaption>
-        </figure>
-
-        @if (galleryPhotos().length > 1) {
-          <div class="lb-strip">
-            @for (photo of galleryPhotos(); track photo.url; let idx = $index) {
-              <button type="button" class="lb-thumb" [class.active]="lightboxIndex() === idx" (click)="openLightbox(idx)">
-                <img [src]="photo.url" [alt]="photo.caption" />
-              </button>
-            }
-          </div>
-        }
-      </div>
-
-      @if (galleryPhotos().length > 1) {
-        <button type="button" class="lb-nav next" aria-label="Photo suivante" (click)="$event.stopPropagation(); nextLightbox()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-        </button>
-      }
-    </div>
-  }
+  <app-photo-lightbox
+    [brand]="p.businessName"
+    [photos]="galleryPhotos()"
+    [activeIndex]="lightboxIndex()"
+    (closed)="lightboxIndex.set(null)"
+    (indexChange)="lightboxIndex.set($event)"
+  />
 }

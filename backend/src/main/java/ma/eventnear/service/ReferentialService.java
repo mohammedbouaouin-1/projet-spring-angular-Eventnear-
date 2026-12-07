@@ -1,6 +1,9 @@
 package ma.eventnear.service;
 
 import lombok.RequiredArgsConstructor;
+import ma.eventnear.domain.entity.Category;
+import ma.eventnear.domain.entity.City;
+import ma.eventnear.domain.entity.EventType;
 import ma.eventnear.dto.referential.CategoryResponse;
 import ma.eventnear.dto.referential.CityResponse;
 import ma.eventnear.dto.referential.EventTypeResponse;
@@ -10,6 +13,7 @@ import ma.eventnear.repository.EventTypeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -22,20 +26,26 @@ public class ReferentialService {
     private final EventTypeRepository eventTypeRepository;
 
     public List<CityResponse> getActiveCities() {
-        return cityRepository.findByActiveTrueOrderByNameAsc().stream()
-                .map(CityResponse::from)
-                .toList();
+        List<CityResponse> responses = new ArrayList<>();
+        for (City city : cityRepository.findByActiveTrueOrderByNameAsc()) {
+            responses.add(CityResponse.from(city));
+        }
+        return responses;
     }
 
     public List<CategoryResponse> getActiveCategories() {
-        return categoryRepository.findByActiveTrueOrderByNameAsc().stream()
-                .map(CategoryResponse::from)
-                .toList();
+        List<CategoryResponse> responses = new ArrayList<>();
+        for (Category category : categoryRepository.findByActiveTrueOrderByNameAsc()) {
+            responses.add(CategoryResponse.from(category));
+        }
+        return responses;
     }
 
     public List<EventTypeResponse> getActiveEventTypes() {
-        return eventTypeRepository.findByActiveTrueOrderByNameAsc().stream()
-                .map(EventTypeResponse::from)
-                .toList();
+        List<EventTypeResponse> responses = new ArrayList<>();
+        for (EventType eventType : eventTypeRepository.findByActiveTrueOrderByNameAsc()) {
+            responses.add(EventTypeResponse.from(eventType));
+        }
+        return responses;
     }
 }

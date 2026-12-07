@@ -10,7 +10,6 @@ export class RevealOnScrollDirective implements OnInit, OnDestroy {
   ngOnInit(): void {
     const node = this.el.nativeElement;
     if (
-      typeof window === 'undefined' ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
       !('IntersectionObserver' in window)
     ) {

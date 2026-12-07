@@ -69,7 +69,9 @@ public class QuoteRequest {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.status == null) this.status = QuoteRequestStatus.SENT;
+        if (this.status == null) {
+            this.status = QuoteRequestStatus.SENT;
+        }
     }
 
     @PreUpdate

@@ -111,7 +111,13 @@ h2 { margin: 0 0 1.05rem; font-size: 1.16rem; }
 .sent-prop-detail { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--text); }
 .cancel-row { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 0 1rem; }
 .cancel-row .form-control { max-width: 340px; }
-.rev-score { display: inline-flex; align-items: center; gap: 0.22rem; font-size: 0.84rem; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
-.rev-score svg { color: var(--sand); }
+.rev-score {
+  display: inline-flex; align-items: center; gap: 0.22rem;
+  font-size: 0.84rem; font-weight: 700; color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+.rev-score app-icon { color: var(--sand); }
+.badge-gap { margin-left: 0.5rem; }
+.top-gap { margin-top: 0.75rem; }
 .review-body { margin: 0.35rem 0 0; max-width: 66ch; font-size: 0.9rem; line-height: 1.6; color: var(--text); }
 @media (max-width: 820px) { .grid-2, .grid-3, .split-layout, .inbox-layout, .profile-split { grid-template-columns: 1fr; } .preview-aside { position: static; } }

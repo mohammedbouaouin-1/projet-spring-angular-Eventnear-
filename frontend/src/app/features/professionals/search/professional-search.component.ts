@@ -1,9 +1,8 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subject, catchError, debounceTime, merge, of, startWith, switchMap, tap } from 'rxjs';
+import { Subscription, debounceTime } from 'rxjs';
 import { ReferentialService } from '../../../core/services/referential.service';
 import { ProfessionalService } from '../../../core/services/professional.service';
 import { FavoriteService } from '../../../core/services/favorite.service';
@@ -12,32 +11,59 @@ import { ToastService } from '../../../core/services/toast.service';
 import { Category, City } from '../../../core/models/referential.models';
 import { ProfessionalCard } from '../../../core/models/professional.models';
 import { EmptyStateComponent } from '../../../shared/components/empty-state.component';
+import { IconComponent } from '../../../shared/components/icon.component';
 import { ProCardComponent } from '../../../shared/components/pro-card.component';
-import { categoryImage, formatAmount, getInitials, todayIso } from '../../../core/utils/formatters';
+import { extractApiError } from '../../../core/utils/api-error.util';
+import { categoryImage, formatAmount, formatLongDate, getInitials, todayIso } from '../../../core/utils/formatters';
+
+type SortOption = 'score' | 'rating' | 'price_asc' | 'price_desc';
 
 interface ActiveFilterChip {
   key: 'query' | 'cityId' | 'categoryId' | 'maxBudget' | 'eventDate' | 'minRating';
   label: string;
 }
 
+interface SearchFiltersValue {
+  query: string;
+  cityId: string;
+  categoryId: string;
+  maxBudget: string;
+  eventDate: string;
+  minRating: string;
+  sortBy: SortOption;
+}
+
 @Component({
   selector: 'app-professional-search',
-  imports: [ReactiveFormsModule, RouterLink, DecimalPipe, EmptyStateComponent, ProCardComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    DecimalPipe,
+    NgTemplateOutlet,
+    EmptyStateComponent,
+    IconComponent,
+    ProCardComponent
+  ],
+  host: {
+    '(window:scroll)': 'onWindowScroll()'
+  },
   templateUrl: './professional-search.component.html',
   styleUrl: './professional-search.component.css'
 })
-export class ProfessionalSearchComponent implements OnInit {
+export class ProfessionalSearchComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly referentialService = inject(ReferentialService);
   private readonly proService = inject(ProfessionalService);
   private readonly favoriteService = inject(FavoriteService);
   private readonly toast = inject(ToastService);
   protected readonly auth = inject(AuthService);
 
-  protected readonly Number = Number;
+  private readonly subscriptions = new Subscription();
+  private searchSub?: Subscription;
+  private initialized = false;
+
   protected readonly cities = signal<City[]>([]);
   protected readonly categories = signal<Category[]>([]);
   protected readonly professionals = signal<ProfessionalCard[]>([]);
@@ -47,24 +73,19 @@ export class ProfessionalSearchComponent implements OnInit {
   protected readonly mobileFiltersOpen = signal(false);
   protected readonly showMobileFab = signal(false);
 
-  @HostListener('window:scroll')
-  onWindowScroll(): void {
-    this.showMobileFab.set(window.scrollY > 240);
-  }
   protected readonly today = todayIso();
-  readonly categoryImage = categoryImage;
-  readonly formatAmount = formatAmount;
-  readonly getInitials = getInitials;
+  protected readonly categoryImage = categoryImage;
+  protected readonly formatAmount = formatAmount;
+  protected readonly formatLongDate = formatLongDate;
+  protected readonly getInitials = getInitials;
 
   protected readonly budgetPresets = [10000, 25000, 50000] as const;
-  protected readonly sortOptions = [
+  protected readonly sortOptions: { value: SortOption; label: string }[] = [
     { value: 'score', label: 'Pertinence' },
     { value: 'rating', label: 'Mieux notés' },
     { value: 'price_asc', label: 'Prix croissant' },
     { value: 'price_desc', label: 'Prix décroissant' }
-  ] as const;
-
-  private readonly reload$ = new Subject<void>();
+  ];
 
   protected readonly filtersForm = this.fb.nonNullable.group({
     query: [''],
@@ -73,10 +94,10 @@ export class ProfessionalSearchComponent implements OnInit {
     maxBudget: [''],
     eventDate: [''],
     minRating: [''],
-    sortBy: ['score' as 'score' | 'rating' | 'price_asc' | 'price_desc']
+    sortBy: ['score' as SortOption]
   });
 
-  protected readonly filterSnapshot = signal(this.filtersForm.getRawValue());
+  protected readonly filterSnapshot = signal<SearchFiltersValue>(this.filtersForm.getRawValue());
 
   protected readonly activeCategoryHeading = computed(() => {
     const f = this.filterSnapshot();
@@ -91,6 +112,7 @@ export class ProfessionalSearchComponent implements OnInit {
   protected readonly activeChips = computed<ActiveFilterChip[]>(() => {
     const f = this.filterSnapshot();
     const chips: ActiveFilterChip[] = [];
+
     if (f.query.trim()) {
       chips.push({ key: 'query', label: `"${f.query.trim()}"` });
     }
@@ -103,7 +125,7 @@ export class ProfessionalSearchComponent implements OnInit {
       if (catName) chips.push({ key: 'categoryId', label: catName });
     }
     if (f.maxBudget) {
-      chips.push({ key: 'maxBudget', label: `Max ${this.formatAmount(f.maxBudget)} DH` });
+      chips.push({ key: 'maxBudget', label: `Max ${formatAmount(f.maxBudget)} DH` });
     }
     if (f.eventDate) {
       const [y, m, d] = f.eventDate.split('-');
@@ -119,29 +141,6 @@ export class ProfessionalSearchComponent implements OnInit {
     this.referentialService.getCities().subscribe({ next: (d) => this.cities.set(d), error: () => {} });
     this.referentialService.getCategories().subscribe({ next: (d) => this.categories.set(d), error: () => {} });
 
-    this.route.queryParamMap
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((qp) => {
-        const sort = qp.get('sortBy');
-        const validSort = sort === 'rating' || sort === 'price_asc' || sort === 'price_desc' ? sort : 'score';
-        const nextVal = {
-          query: qp.get('query') ?? '',
-          cityId: qp.get('cityId') ?? '',
-          categoryId: qp.get('categoryId') ?? '',
-          maxBudget: qp.get('maxBudget') ?? '',
-          eventDate: qp.get('eventDate') ?? '',
-          minRating: qp.get('minRating') ?? '',
-          sortBy: validSort as 'score' | 'rating' | 'price_asc' | 'price_desc'
-        };
-        const cur = this.filtersForm.getRawValue();
-        const changed = (Object.keys(nextVal) as (keyof typeof nextVal)[]).some((k) => cur[k] !== nextVal[k]);
-        if (changed) {
-          this.filtersForm.patchValue(nextVal, { emitEvent: false });
-          this.filterSnapshot.set(this.filtersForm.getRawValue());
-          this.reload$.next();
-        }
-      });
-
     if (this.auth.userRole() === 'ORGANIZER') {
       this.favoriteService.list().subscribe({
         next: (favs) => this.favoriteIds.set(new Set(favs.map((f) => f.id))),
@@ -149,44 +148,54 @@ export class ProfessionalSearchComponent implements OnInit {
       });
     }
 
-    this.filtersForm.valueChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.filterSnapshot.set(this.filtersForm.getRawValue()));
+    this.subscriptions.add(
+      this.route.queryParamMap.subscribe((qp) => {
+        const fromUrl = this.readFiltersFromQueryParams(qp);
+        if (!this.initialized || !this.sameFilters(fromUrl, this.filtersForm.getRawValue())) {
+          this.initialized = true;
+          this.filtersForm.patchValue(fromUrl, { emitEvent: false });
+          this.filterSnapshot.set(fromUrl);
+          this.loadResults();
+        }
+      })
+    );
 
-    merge(this.filtersForm.valueChanges.pipe(debounceTime(260)), this.reload$)
-      .pipe(
-        startWith(null),
-        tap(() => {
-          this.loading.set(true);
-          this.syncUrlParams();
-        }),
-        switchMap(() =>
-          this.proService.search(this.currentFilters()).pipe(catchError(() => of([] as ProfessionalCard[])))
-        ),
-        takeUntilDestroyed(this.destroyRef)
-      )
-      .subscribe((data) => {
-        this.professionals.set(data);
-        this.loading.set(false);
-      });
+    this.subscriptions.add(
+      this.filtersForm.valueChanges.subscribe(() => {
+        this.filterSnapshot.set(this.filtersForm.getRawValue());
+      })
+    );
+
+    this.subscriptions.add(
+      this.filtersForm.valueChanges.pipe(debounceTime(250)).subscribe(() => {
+        this.syncUrlParams();
+        this.loadResults();
+      })
+    );
   }
 
-  private syncUrlParams(): void {
-    const raw = this.filtersForm.getRawValue();
-    const queryParams: Record<string, string | null> = {
-      query: raw.query.trim() || null,
-      cityId: raw.cityId || null,
-      categoryId: raw.categoryId || null,
-      maxBudget: raw.maxBudget || null,
-      eventDate: raw.eventDate || null,
-      minRating: raw.minRating || null,
-      sortBy: raw.sortBy && raw.sortBy !== 'score' ? raw.sortBy : null
-    };
-    const cur = this.route.snapshot.queryParams;
-    const needsNav = Object.entries(queryParams).some(([k, v]) => (cur[k] ?? null) !== v);
-    if (needsNav) {
-      this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: true });
-    }
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+    this.searchSub?.unsubscribe();
+  }
+
+  onWindowScroll(): void {
+    this.showMobileFab.set(window.scrollY > 240);
+  }
+
+  loadResults(): void {
+    this.loading.set(true);
+    this.searchSub?.unsubscribe();
+    this.searchSub = this.proService.search(this.buildApiFilters()).subscribe({
+      next: (data) => {
+        this.professionals.set(data);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.professionals.set([]);
+        this.loading.set(false);
+      }
+    });
   }
 
   selectCategory(categoryId: string): void {
@@ -201,8 +210,13 @@ export class ProfessionalSearchComponent implements OnInit {
     this.filtersForm.controls.minRating.setValue(minRating);
   }
 
-  selectSort(sortBy: 'score' | 'rating' | 'price_asc' | 'price_desc'): void {
+  selectSort(sortBy: SortOption): void {
     this.filtersForm.controls.sortBy.setValue(sortBy);
+  }
+
+  budgetSliderValue(): number {
+    const budget = this.filterSnapshot().maxBudget;
+    return budget ? Number(budget) : 100000;
   }
 
   onBudgetRange(event: Event): void {
@@ -217,10 +231,6 @@ export class ProfessionalSearchComponent implements OnInit {
 
   clearFilter(key: ActiveFilterChip['key']): void {
     this.filtersForm.controls[key].setValue('');
-  }
-
-  loadResults(): void {
-    this.reload$.next();
   }
 
   openMobileFilters(): void {
@@ -250,42 +260,82 @@ export class ProfessionalSearchComponent implements OnInit {
     return this.proService.resolveImageUrl(url);
   }
 
-  formatLongDate(iso: string): string {
-    const [y, m, d] = iso.split('-').map(Number);
-    if (!y || !m || !d) return iso;
-    return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
-      .format(new Date(y, m - 1, d));
-  }
-
   emptyStateHint(): string {
     const f = this.filterSnapshot();
     if (f.maxBudget) {
-      return `Aucun prestataire trouvé sous ${this.formatAmount(f.maxBudget)} DH. Retirez le plafond de budget pour voir toutes les adresses disponibles.`;
+      return `Aucun prestataire trouvé sous ${formatAmount(f.maxBudget)} DH. Retirez le plafond de budget pour voir toutes les adresses disponibles.`;
     }
     if (f.eventDate) {
-      return `Aucun prestataire n'est libre le ${this.formatLongDate(f.eventDate)} avec ces critères.`;
+      return `Aucun prestataire n'est libre le ${formatLongDate(f.eventDate)} avec ces critères.`;
     }
-    return "Essayez une autre ville ou réinitialisez les filtres pour explorer tout le catalogue.";
+    return 'Essayez une autre ville ou réinitialisez les filtres pour explorer tout le catalogue.';
   }
 
   toggleFavorite(proId: number): void {
-    const current = new Set(this.favoriteIds());
-    if (current.has(proId)) {
-      this.favoriteService.remove(proId).subscribe(() => {
-        current.delete(proId);
-        this.favoriteIds.set(current);
-        this.toast.info('Retiré de vos favoris.');
+    const updated = new Set(this.favoriteIds());
+    if (updated.has(proId)) {
+      this.favoriteService.remove(proId).subscribe({
+        next: () => {
+          updated.delete(proId);
+          this.favoriteIds.set(updated);
+          this.toast.info('Retiré de vos favoris.');
+        },
+        error: (err) => this.toast.error(extractApiError(err, 'Impossible de retirer ce favori.'))
       });
     } else {
-      this.favoriteService.add(proId).subscribe(() => {
-        current.add(proId);
-        this.favoriteIds.set(current);
-        this.toast.success('Ajouté à vos favoris. Retrouvez-le dans votre espace.');
+      this.favoriteService.add(proId).subscribe({
+        next: () => {
+          updated.add(proId);
+          this.favoriteIds.set(updated);
+          this.toast.success('Ajouté à vos favoris. Retrouvez-le dans votre espace.');
+        },
+        error: (err) => this.toast.error(extractApiError(err, "Impossible d'ajouter ce favori."))
       });
     }
   }
 
-  private currentFilters() {
+  private readFiltersFromQueryParams(qp: { get(name: string): string | null }): SearchFiltersValue {
+    const sort = qp.get('sortBy');
+    const sortBy: SortOption =
+      sort === 'rating' || sort === 'price_asc' || sort === 'price_desc' ? sort : 'score';
+    return {
+      query: qp.get('query') ?? '',
+      cityId: qp.get('cityId') ?? '',
+      categoryId: qp.get('categoryId') ?? '',
+      maxBudget: qp.get('maxBudget') ?? '',
+      eventDate: qp.get('eventDate') ?? '',
+      minRating: qp.get('minRating') ?? '',
+      sortBy
+    };
+  }
+
+  private sameFilters(a: SearchFiltersValue, b: SearchFiltersValue): boolean {
+    return (
+      a.query === b.query &&
+      a.cityId === b.cityId &&
+      a.categoryId === b.categoryId &&
+      a.maxBudget === b.maxBudget &&
+      a.eventDate === b.eventDate &&
+      a.minRating === b.minRating &&
+      a.sortBy === b.sortBy
+    );
+  }
+
+  private syncUrlParams(): void {
+    const raw = this.filtersForm.getRawValue();
+    const queryParams: Record<string, string | null> = {
+      query: raw.query.trim() || null,
+      cityId: raw.cityId || null,
+      categoryId: raw.categoryId || null,
+      maxBudget: raw.maxBudget || null,
+      eventDate: raw.eventDate || null,
+      minRating: raw.minRating || null,
+      sortBy: raw.sortBy !== 'score' ? raw.sortBy : null
+    };
+    this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: true });
+  }
+
+  private buildApiFilters() {
     const raw = this.filtersForm.getRawValue();
     return {
       query: raw.query || null,

@@ -7,6 +7,7 @@ import ma.eventnear.domain.enums.BookingStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 public record BookingResponse(
@@ -54,6 +55,11 @@ public record BookingResponse(
     }
 
     public static BookingResponse from(Booking b, List<BookingStatusHistory> history, boolean reviewed) {
+        List<StatusHistoryItem> historyItems = new ArrayList<>();
+        for (BookingStatusHistory item : history) {
+            historyItems.add(StatusHistoryItem.from(item));
+        }
+
         return new BookingResponse(
                 b.getId(),
                 b.getProposal().getId(),
@@ -73,7 +79,7 @@ public record BookingResponse(
                 b.getCancelledAt(),
                 b.getCreatedAt(),
                 reviewed,
-                history.stream().map(StatusHistoryItem::from).toList()
+                historyItems
         );
     }
 }

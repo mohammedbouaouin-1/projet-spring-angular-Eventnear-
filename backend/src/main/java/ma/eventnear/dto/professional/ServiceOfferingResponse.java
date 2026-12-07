@@ -6,6 +6,7 @@ import ma.eventnear.domain.enums.PriceType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 public record ServiceOfferingResponse(
@@ -34,6 +35,11 @@ public record ServiceOfferingResponse(
     }
 
     public static ServiceOfferingResponse from(ServiceOffering service) {
+        List<ServiceImageResponse> imageResponses = new ArrayList<>();
+        for (ServiceImage image : service.getImages()) {
+            imageResponses.add(ServiceImageResponse.from(image));
+        }
+
         return new ServiceOfferingResponse(
                 service.getId(),
                 service.getCategory().getId(),
@@ -46,7 +52,7 @@ public record ServiceOfferingResponse(
                 service.getPriceUpdatedAt(),
                 service.getActive(),
                 service.getIsDemo(),
-                service.getImages().stream().map(ServiceImageResponse::from).toList()
+                imageResponses
         );
     }
 }

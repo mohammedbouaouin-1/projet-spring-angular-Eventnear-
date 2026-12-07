@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 @Slf4j
 @Component
@@ -54,15 +54,16 @@ public class LifecycleScheduler {
             return 0;
         }
 
-        Set<EventService> impactedServices = new HashSet<>();
+        Map<Long, EventService> impactedServices = new LinkedHashMap<>();
         for (Proposal proposal : overdue) {
             proposal.setStatus(ProposalStatus.EXPIRED);
             proposalRepository.save(proposal);
-            impactedServices.add(proposal.getQuoteRequest().getEventService());
+            EventService serviceNeed = proposal.getQuoteRequest().getEventService();
+            impactedServices.put(serviceNeed.getId(), serviceNeed);
         }
 
-        for (EventService es : impactedServices) {
-            quoteAndBookingService.refreshEventServiceStatus(es);
+        for (EventService serviceNeed : impactedServices.values()) {
+            quoteAndBookingService.refreshEventServiceStatus(serviceNeed);
         }
         return overdue.size();
     }

@@ -16,6 +16,10 @@ import java.util.UUID;
 public class FileStorageService {
 
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
+    private static final byte[] JPEG_HEADER = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+    private static final byte[] PNG_HEADER = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    private static final byte[] RIFF_HEADER = {'R', 'I', 'F', 'F'};
+    private static final byte[] WEBP_MARKER = {'W', 'E', 'B', 'P'};
     private static final Map<String, String> ALLOWED_TYPES = Map.of(
             "image/jpeg", ".jpg",
             "image/png", ".png",
@@ -71,21 +75,23 @@ public class FileStorageService {
             return false;
         }
         return switch (extension) {
-            case ".jpg" -> (bytes[0] & 0xFF) == 0xFF
-                    && (bytes[1] & 0xFF) == 0xD8
-                    && (bytes[2] & 0xFF) == 0xFF;
-            case ".png" -> (bytes[0] & 0xFF) == 0x89
-                    && bytes[1] == 0x50
-                    && bytes[2] == 0x4E
-                    && bytes[3] == 0x47
-                    && bytes[4] == 0x0D
-                    && bytes[5] == 0x0A
-                    && bytes[6] == 0x1A
-                    && bytes[7] == 0x0A;
-            case ".webp" -> bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+            case ".jpg" -> hasBytesAt(bytes, 0, JPEG_HEADER);
+            case ".png" -> hasBytesAt(bytes, 0, PNG_HEADER);
+            case ".webp" -> hasBytesAt(bytes, 0, RIFF_HEADER) && hasBytesAt(bytes, 8, WEBP_MARKER);
             default -> false;
         };
+    }
+
+    private boolean hasBytesAt(byte[] content, int offset, byte[] expected) {
+        if (content.length < offset + expected.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if (content[offset + i] != expected[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void deleteIfExists(String storageKey) {

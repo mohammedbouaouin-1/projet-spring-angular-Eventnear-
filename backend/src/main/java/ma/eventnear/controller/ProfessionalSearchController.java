@@ -1,7 +1,5 @@
 package ma.eventnear.controller;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import ma.eventnear.dto.professional.ProfessionalCardResponse;
 import ma.eventnear.dto.professional.ProfessionalDetailResponse;
@@ -16,13 +14,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/professionals")
 @RequiredArgsConstructor
-@Tag(name = "Recherche Prestataires", description = "Recherche multicritère et consultation des fiches publiques")
 public class ProfessionalSearchController {
 
     private final ProfessionalSearchService searchService;
 
     @GetMapping("/search")
-    @Operation(summary = "Rechercher et filtrer les prestataires")
     public List<ProfessionalCardResponse> search(
             @RequestParam(required = false) Long cityId,
             @RequestParam(required = false) Long categoryId,
@@ -36,7 +32,6 @@ public class ProfessionalSearchController {
     }
 
     @GetMapping("/{professionalId}")
-    @Operation(summary = "Consulter la fiche détaillée d'un prestataire")
     public ProfessionalDetailResponse getDetail(@PathVariable Long professionalId) {
         return searchService.getPublicDetail(professionalId);
     }

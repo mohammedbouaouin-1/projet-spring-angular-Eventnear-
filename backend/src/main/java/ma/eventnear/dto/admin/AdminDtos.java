@@ -27,16 +27,6 @@ public final class AdminDtos {
             long totalReviews
     ) {}
 
-    public record ProStatsResponse(
-            long totalServices,
-            long receivedQuoteRequests,
-            long sentProposals,
-            long confirmedBookings,
-            long completedBookings,
-            BigDecimal averageRating,
-            Integer reviewCount
-    ) {}
-
     public record AdminProfessionalItem(
             Long id,
             String businessName,

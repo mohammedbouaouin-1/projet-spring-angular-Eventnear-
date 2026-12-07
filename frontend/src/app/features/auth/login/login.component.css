@@ -1,0 +1,113 @@
+.auth-shell {
+  padding: 3rem 1.25rem;
+  display: flex;
+  justify-content: center;
+}
+
+.auth-split {
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+  max-width: 880px;
+  border-radius: var(--radius);
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  box-shadow: var(--shadow);
+}
+
+.auth-aside {
+  background:
+    linear-gradient(165deg, rgba(10, 22, 38, 0.72) 0%, rgba(10, 24, 42, 0.9) 100%),
+    url('/images/hero-fes.jpg') center / cover no-repeat;
+  color: #fff;
+  padding: 2.5rem 2.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.aside-badge {
+  align-self: flex-start;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #ccfbf1;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  margin-bottom: 1rem;
+}
+
+.auth-aside h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.55rem;
+  color: #fff;
+}
+
+.aside-intro {
+  margin: 0 0 1.5rem;
+  color: #cbd5e1;
+  font-size: 0.91rem;
+  line-height: 1.58;
+}
+
+.aside-quote {
+  margin: 0;
+  padding-top: 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.aside-quote blockquote {
+  margin: 0 0 0.5rem;
+  font-size: 0.89rem;
+  line-height: 1.58;
+  color: #f8fafc;
+  font-style: italic;
+}
+
+.aside-quote figcaption {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.auth-form-pane {
+  padding: 2.5rem 2.25rem;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+}
+
+.subtitle {
+  margin: 0 0 1.5rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.submit-btn {
+  margin-top: 0.35rem;
+}
+
+.links-col {
+  margin-top: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.89rem;
+  color: var(--muted);
+}
+
+.links-col a {
+  color: var(--teal-dark);
+  font-weight: 600;
+}
+
+@media (max-width: 740px) {
+  .auth-split {
+    grid-template-columns: 1fr;
+  }
+  .auth-aside {
+    display: none;
+  }
+}

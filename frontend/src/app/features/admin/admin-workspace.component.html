@@ -5,7 +5,7 @@
         <span class="eyebrow">Administration</span>
         <span class="live-pill">
           <span class="live-dot" aria-hidden="true"></span>
-          {{ verifiedCount() }}/{{ professionals().length }} pros vérifiés
+          {{ proCounts().verified }}/{{ professionals().length }} pros vérifiés
         </span>
       </div>
       <h1>Centre de pilotage EventNear</h1>
@@ -49,8 +49,8 @@
       >
         <app-icon name="shield" [size]="15" />
         Professionnels
-        @if (pendingCount() > 0) {
-          <span class="tab-count pending">{{ pendingCount() }} en attente</span>
+        @if (proCounts().pending > 0) {
+          <span class="tab-count pending">{{ proCounts().pending }} en attente</span>
         } @else {
           <span class="tab-count">{{ professionals().length }}</span>
         }
@@ -130,7 +130,7 @@
         <app-kpi-card label="Utilisateurs inscrits" [value]="s.totalUsers" tone="navy" [hint]="s.totalOrganizers + ' organisateurs · ' + s.totalProfessionals + ' pros'" />
         <app-kpi-card label="Profils vérifiés" [value]="s.verifiedProfessionals + ' / ' + s.totalProfessionals" tone="teal" [hint]="s.pendingProfessionals + ' en attente de revue'" />
         <app-kpi-card label="Événements créés" [value]="s.totalEvents" tone="navy" [hint]="s.confirmedBookings + ' / ' + s.totalBookings + ' réservations confirmées'" />
-        <app-kpi-card label="Avis publiés" [value]="s.totalReviews" tone="amber" [hint]="publishedReviewsCount() + ' visibles sur la plateforme'" />
+        <app-kpi-card label="Avis publiés" [value]="s.totalReviews" tone="amber" [hint]="reviewCounts().published + ' visibles sur la plateforme'" />
       </div>
 
       <div class="overview-split">
@@ -154,7 +154,7 @@
               <div class="meter-legend">
                 <span><i class="dot teal"></i>{{ s.verifiedProfessionals }} vérifiés</span>
                 <span><i class="dot amber"></i>{{ s.pendingProfessionals }} en attente</span>
-                <span><i class="dot muted-dot"></i>{{ rejectedCount() }} rejetés</span>
+                <span><i class="dot muted-dot"></i>{{ proCounts().rejected }} rejetés</span>
               </div>
             </div>
 
@@ -183,8 +183,8 @@
               <div class="meter-legend">
                 <span><i class="dot teal"></i>{{ s.totalOrganizers }} organisateurs ({{ organizerShare() }} %)</span>
                 <span><i class="dot sand"></i>{{ s.totalProfessionals }} professionnels ({{ proShare() }} %)</span>
-                @if (adminAccountsCount() > 0) {
-                  <span><i class="dot muted-dot"></i>{{ adminAccountsCount() }} admin</span>
+                @if (userCounts().admins > 0) {
+                  <span><i class="dot muted-dot"></i>{{ userCounts().admins }} admin</span>
                 }
               </div>
             </div>
@@ -233,9 +233,9 @@
       <div class="kpi-grid" aria-busy="true">
         @for (i of [1, 2, 3, 4]; track i) {
           <div class="card skeleton-kpi">
-            <div class="skeleton" style="height: 12px; width: 48%"></div>
-            <div class="skeleton" style="height: 28px; width: 36%"></div>
-            <div class="skeleton" style="height: 11px; width: 65%"></div>
+            <div class="skeleton sk-kpi-sm"></div>
+            <div class="skeleton sk-kpi-lg"></div>
+            <div class="skeleton sk-kpi-sub"></div>
           </div>
         }
       </div>
@@ -266,13 +266,13 @@
               Tous <span class="pill-num">{{ professionals().length }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="proStatusFilter() === 'PENDING'" (click)="proStatusFilter.set('PENDING')">
-              En attente <span class="pill-num">{{ pendingCount() }}</span>
+              En attente <span class="pill-num">{{ proCounts().pending }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="proStatusFilter() === 'VERIFIED'" (click)="proStatusFilter.set('VERIFIED')">
-              Vérifiés <span class="pill-num">{{ verifiedCount() }}</span>
+              Vérifiés <span class="pill-num">{{ proCounts().verified }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="proStatusFilter() === 'REJECTED'" (click)="proStatusFilter.set('REJECTED')">
-              Rejetés <span class="pill-num">{{ rejectedCount() }}</span>
+              Rejetés <span class="pill-num">{{ proCounts().rejected }}</span>
             </button>
           </div>
         </div>
@@ -369,7 +369,7 @@
             <span class="ref-icon"><app-icon name="map-pin" [size]="16" /></span>
             <div>
               <h2>Villes</h2>
-              <p class="muted">{{ activeCitiesCount() }} active(s) sur {{ cities().length }}</p>
+              <p class="muted">{{ refCounts().cities }} active(s) sur {{ cities().length }}</p>
             </div>
           </div>
         </div>
@@ -413,7 +413,7 @@
             <span class="ref-icon"><app-icon name="sparkles" [size]="16" /></span>
             <div>
               <h2>Catégories</h2>
-              <p class="muted">{{ activeCategoriesCount() }} active(s) sur {{ categories().length }}</p>
+              <p class="muted">{{ refCounts().categories }} active(s) sur {{ categories().length }}</p>
             </div>
           </div>
         </div>
@@ -457,7 +457,7 @@
             <span class="ref-icon"><app-icon name="calendar" [size]="16" /></span>
             <div>
               <h2>Types d'événements</h2>
-              <p class="muted">{{ activeEventTypesCount() }} actif(s) sur {{ eventTypes().length }}</p>
+              <p class="muted">{{ refCounts().eventTypes }} actif(s) sur {{ eventTypes().length }}</p>
             </div>
           </div>
         </div>
@@ -509,13 +509,13 @@
             Tous <span class="pill-num">{{ reviews().length }}</span>
           </button>
           <button type="button" class="filter-pill" [class.active]="reviewStatusFilter() === 'PUBLISHED'" (click)="reviewStatusFilter.set('PUBLISHED')">
-            Publiés <span class="pill-num">{{ publishedReviewsCount() }}</span>
+            Publiés <span class="pill-num">{{ reviewCounts().published }}</span>
           </button>
           <button type="button" class="filter-pill" [class.active]="reviewStatusFilter() === 'FLAGGED'" (click)="reviewStatusFilter.set('FLAGGED')">
-            Signalés <span class="pill-num">{{ flaggedReviewsCount() }}</span>
+            Signalés <span class="pill-num">{{ reviewCounts().flagged }}</span>
           </button>
           <button type="button" class="filter-pill" [class.active]="reviewStatusFilter() === 'HIDDEN'" (click)="reviewStatusFilter.set('HIDDEN')">
-            Masqués <span class="pill-num">{{ hiddenReviewsCount() }}</span>
+            Masqués <span class="pill-num">{{ reviewCounts().hidden }}</span>
           </button>
         </div>
       </div>
@@ -593,13 +593,13 @@
               Tous <span class="pill-num">{{ users().length }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="userRoleFilter() === 'ORGANIZER'" (click)="userRoleFilter.set('ORGANIZER')">
-              Organisateurs <span class="pill-num">{{ organizerUsersCount() }}</span>
+              Organisateurs <span class="pill-num">{{ userCounts().organizers }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="userRoleFilter() === 'PROFESSIONAL'" (click)="userRoleFilter.set('PROFESSIONAL')">
-              Professionnels <span class="pill-num">{{ proUsersCount() }}</span>
+              Professionnels <span class="pill-num">{{ userCounts().professionals }}</span>
             </button>
             <button type="button" class="filter-pill" [class.active]="userRoleFilter() === 'ADMIN'" (click)="userRoleFilter.set('ADMIN')">
-              Admins <span class="pill-num">{{ adminAccountsCount() }}</span>
+              Admins <span class="pill-num">{{ userCounts().admins }}</span>
             </button>
           </div>
         </div>

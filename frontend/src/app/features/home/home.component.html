@@ -1,0 +1,239 @@
+<section class="hero">
+  <div class="container">
+    <div
+      class="hero-stage"
+      (mouseenter)="carouselPaused.set(true)"
+      (mouseleave)="carouselPaused.set(false)"
+    >
+      @for (scene of scenes; track scene.id; let idx = $index) {
+        <img
+          class="hero-photo"
+          [class.active]="activeSceneIndex() === idx"
+          [src]="scene.image"
+          [alt]="scene.alt"
+          [attr.loading]="idx === 0 ? 'eager' : 'lazy'"
+        />
+      }
+      <div class="hero-scrim" aria-hidden="true"></div>
+
+      <div class="hero-overlay">
+        <div class="hero-top">
+          <span class="hero-kicker">
+            @if (allPros().length > 0) {
+              Fès et région · {{ allPros().length }} prestataires · {{ verifiedCount() }} vérifiés
+            } @else {
+              Fès et région · Prestataires vérifiés
+            }
+          </span>
+          <div class="carousel-arrows">
+            <button type="button" class="arrow-btn" (click)="prevSlide()" aria-label="Image précédente">
+              <app-icon name="chevron-left" [size]="17" />
+            </button>
+            <button type="button" class="arrow-btn" (click)="nextSlide()" aria-label="Image suivante">
+              <app-icon name="chevron-right" [size]="17" />
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-bottom">
+          <div class="hero-copy">
+            <h1>Votre événement mérite<br />les meilleures adresses.</h1>
+            <p class="hero-sub">
+              Salles, traiteurs, photographes et DJ : comparez des devis clairs en dirhams
+              et suivez votre budget en toute simplicité.
+            </p>
+            <div class="hero-actions">
+              <a routerLink="/explore" class="btn btn-accent">
+                Explorer les prestataires
+                <app-icon name="arrow-right" [size]="15" />
+              </a>
+              @if (auth.isAuthenticated()) {
+                <a [routerLink]="auth.getDashboardRoute()" class="btn btn-ghost">Accéder à mon espace</a>
+              } @else {
+                <a routerLink="/register" class="btn btn-ghost">Organiser mon événement</a>
+              }
+            </div>
+          </div>
+
+          <div class="carousel-dots" role="tablist" aria-label="Diapositives">
+            @for (scene of scenes; track scene.id; let idx = $index) {
+              <button
+                type="button"
+                role="tab"
+                class="slide-pill"
+                [class.active]="activeSceneIndex() === idx"
+                [class.paused]="carouselPaused()"
+                [attr.aria-selected]="activeSceneIndex() === idx"
+                (click)="goToSlide(idx)"
+              >
+                <span class="slide-label">{{ scene.label }}</span>
+                <span class="slide-track"><span class="slide-bar"></span></span>
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" appReveal>
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">De quoi avez-vous besoin ?</h2>
+      <a routerLink="/explore" class="see-all">
+        Tout voir
+        <app-icon name="arrow-right" [size]="15" />
+      </a>
+    </div>
+
+    @if (loadError()) {
+      <div class="load-fallback card" role="alert">
+        <div>
+          <strong>Catalogue momentanément indisponible</strong>
+          <p>Impossible de charger les catégories et prestataires pour le moment.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" (click)="loadCatalog()">Réessayer</button>
+      </div>
+    } @else {
+      <div class="cat-mosaic">
+        @if (loadingCats()) {
+          @for (i of skeletons; track i) {
+            <div class="skeleton cat-skeleton" [class.wide]="i <= 2" aria-hidden="true"></div>
+          }
+        } @else {
+          @for (cat of orderedCategories(); track cat.id; let idx = $index) {
+            @let count = categoryCount(cat.name);
+            <a
+              [routerLink]="['/explore']"
+              [queryParams]="{ categoryId: cat.id }"
+              class="cat-card"
+              [class.wide]="isWideCategory(idx, orderedCategories().length)"
+            >
+              <img [src]="categoryImage(cat.slug)" [alt]="cat.name" width="600" height="360" loading="lazy" decoding="async" />
+              @if (count > 0) {
+                <span class="cat-count">{{ count }} {{ count > 1 ? 'prestataires' : 'prestataire' }}</span>
+              }
+              <div class="cat-overlay">
+                <h3>{{ cat.name }}</h3>
+                <p>{{ cat.description }}</p>
+              </div>
+            </a>
+          }
+        }
+      </div>
+    }
+  </div>
+</section>
+
+@if (loadingPros() || featuredPros().length > 0) {
+  <section class="section featured-section" appReveal>
+    <div class="container">
+      <div class="section-head">
+        <h2 class="section-title">Prestataires recommandés à Fès</h2>
+        <a routerLink="/explore" class="see-all">
+          Explorer tous les profils
+          <app-icon name="arrow-right" [size]="15" />
+        </a>
+      </div>
+
+      <div class="pro-grid">
+        @if (loadingPros()) {
+          @for (i of [1, 2, 3, 4]; track i) {
+            <div class="card pro-skeleton" aria-hidden="true">
+              <div class="skeleton pro-skeleton-img"></div>
+              <div class="pro-skeleton-body">
+                <div class="skeleton sk-line-sm"></div>
+                <div class="skeleton sk-line-md"></div>
+                <div class="skeleton sk-line-lg"></div>
+              </div>
+            </div>
+          }
+        } @else {
+          @for (pro of featuredPros(); track pro.id) {
+            <app-pro-card [pro]="pro" [compact]="true" />
+          }
+        }
+      </div>
+    </div>
+  </section>
+}
+
+@if (featuredReviews().length > 0) {
+  <section class="section reviews-section" appReveal>
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Ils ont organisé leur événement ici</h2>
+          <p class="section-sub">Avis publiés après une prestation confirmée sur la plateforme.</p>
+        </div>
+        <a routerLink="/explore" class="see-all">
+          Voir les prestataires
+          <app-icon name="arrow-right" [size]="15" />
+        </a>
+      </div>
+
+      <div class="reviews-grid">
+        @for (r of featuredReviews(); track r.id) {
+          <article class="card review-card">
+            <div class="review-top">
+              <div class="review-stars" [attr.aria-label]="'Note ' + r.rating + ' sur 5'">
+                @for (n of starScale; track n) {
+                  <app-icon class="star" [class.filled]="n <= r.rating" name="star" [size]="14" [filled]="true" />
+                }
+              </div>
+              <span class="review-date">{{ r.createdAt | date:'MMMM yyyy' }}</span>
+            </div>
+
+            <p class="review-body">{{ r.comment }}</p>
+
+            <footer class="review-foot">
+              <div class="review-author">
+                <span class="author-avatar" aria-hidden="true">{{ getInitials(r.author) }}</span>
+                <div>
+                  <strong>{{ r.author }}</strong>
+                  <span class="author-city">{{ r.cityName }}</span>
+                </div>
+              </div>
+
+              <a [routerLink]="['/professionals', r.professionalId]" class="review-pro">
+                @if (r.coverImage) {
+                  <img [src]="r.coverImage" [alt]="r.professionalName" width="32" height="32" loading="lazy" />
+                } @else {
+                  <span class="review-pro-fallback" aria-hidden="true">{{ getInitials(r.professionalName) }}</span>
+                }
+                <span>{{ r.professionalName }}</span>
+              </a>
+            </footer>
+          </article>
+        }
+      </div>
+    </div>
+  </section>
+}
+
+<section class="section cta-wrap" appReveal>
+  <div class="container">
+    <div class="cta-banner">
+      <div class="cta-content">
+        <h2>Préparez votre prochaine fête en toute sérénité.</h2>
+        <p>
+          Organisateurs et prestataires réunis sur une même plateforme, avec des tarifs clairs en dirhams
+          et des disponibilités à jour.
+        </p>
+        <div class="cta-actions">
+          @if (auth.isAuthenticated()) {
+            <a [routerLink]="auth.getDashboardRoute()" class="btn btn-accent">Ouvrir mon espace</a>
+          } @else {
+            <a routerLink="/register" class="btn btn-accent">Organiser mon événement</a>
+            <a routerLink="/devenir-prestataire" class="btn btn-outline">Devenir prestataire</a>
+          }
+        </div>
+      </div>
+
+      <div class="cta-arch arch-frame" aria-hidden="true">
+        <img src="/images/decoration.jpg" alt="" width="340" height="400" loading="lazy" />
+      </div>
+    </div>
+  </div>
+</section>

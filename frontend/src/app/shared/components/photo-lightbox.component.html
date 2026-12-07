@@ -1,0 +1,43 @@
+@if (currentPhoto(); as photo) {
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="Galerie photo" (click)="onBackdropClick($event)">
+    <div class="lb-topbar">
+      <span class="lb-brand">{{ brand() }}</span>
+      <span class="lb-counter">{{ (activeIndex() ?? 0) + 1 }} / {{ photos().length }}</span>
+      <button type="button" class="lb-close" (click)="closed.emit()" aria-label="Fermer la galerie">
+        <app-icon name="x" [size]="20" />
+      </button>
+    </div>
+
+    @if (photos().length > 1) {
+      <button type="button" class="lb-nav prev" (click)="onPrev()" aria-label="Photo précédente">
+        <app-icon name="chevron-left" [size]="22" />
+      </button>
+      <button type="button" class="lb-nav next" (click)="onNext()" aria-label="Photo suivante">
+        <app-icon name="chevron-right" [size]="22" />
+      </button>
+    }
+
+    <div class="lb-center">
+      <figure class="lb-figure">
+        <img [src]="photo.url" [alt]="photo.caption" />
+        <figcaption>{{ photo.caption }}</figcaption>
+      </figure>
+
+      @if (photos().length > 1) {
+        <div class="lb-strip">
+          @for (item of photos(); track item.url; let i = $index) {
+            <button
+              type="button"
+              class="lb-thumb"
+              [class.active]="i === activeIndex()"
+              (click)="select(i)"
+              [attr.aria-label]="'Afficher photo ' + (i + 1)"
+            >
+              <img [src]="item.url" alt="" />
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

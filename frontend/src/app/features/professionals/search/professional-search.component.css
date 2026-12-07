@@ -353,7 +353,7 @@
   background: var(--surface-soft); font-size: 0.83rem; font-weight: 700;
   color: var(--heading); white-space: nowrap;
 }
-.rating-pill svg { color: var(--sand); }
+.rating-pill app-icon { color: var(--sand); }
 .rating-pill small { font-weight: 500; color: var(--muted); }
 
 .wide-desc {
@@ -384,6 +384,10 @@
 
 .skeleton-card { padding: 0; overflow: hidden; }
 .skeleton-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.65rem; }
+.sk-card-img { height: 220px; border-radius: 0; }
+.sk-line-sm { height: 13px; width: 42%; }
+.sk-line-md { height: 22px; width: 64%; }
+.sk-line-lg { height: 34px; width: 92%; }
 
 .mobile-fab-filter { display: none; }
 

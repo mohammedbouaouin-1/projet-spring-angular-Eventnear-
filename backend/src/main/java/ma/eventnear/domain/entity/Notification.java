@@ -47,6 +47,8 @@ public class Notification {
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
-        if (this.isRead == null) this.isRead = false;
+        if (this.isRead == null) {
+            this.isRead = false;
+        }
     }
 }

@@ -1,0 +1,94 @@
+<article class="card pro-card">
+  <div class="cover" [class.has-photo]="!!image()" [style.background]="image() ? null : gradient()">
+    @if (image(); as url) {
+      <img class="img-primary" [src]="url" alt="" [style.view-transition-name]="'pro-cover-' + pro().id" loading="lazy" decoding="async" />
+      @if (secondaryImage(); as secondUrl) {
+        <img class="img-secondary" [src]="secondUrl" alt="" loading="lazy" decoding="async" aria-hidden="true" />
+      }
+    } @else {
+      <span class="initials" aria-hidden="true">{{ initials() }}</span>
+    }
+
+    <div class="cover-top">
+      <div class="cover-badges">
+        @if (pro().verificationStatus === 'VERIFIED') {
+          <span class="verified-pill">
+            <app-icon name="check" [size]="11" />
+            Vérifié
+          </span>
+        }
+      </div>
+
+      @if (favoritable()) {
+        <button
+          type="button"
+          class="fav-btn"
+          [class.active]="favorite()"
+          (click)="favoriteToggle.emit(pro().id)"
+          [attr.aria-pressed]="favorite()"
+          [attr.aria-label]="(favorite() ? 'Retirer des favoris : ' : 'Ajouter aux favoris : ') + pro().businessName"
+        >
+          <app-icon name="heart" [size]="16" [filled]="favorite()" />
+        </button>
+      }
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="kicker-row">
+      <p class="kicker">{{ pro().categories[0] || 'Prestation' }} · {{ pro().primaryCityName }}</p>
+      @if (pro().isDemo) {
+        <span class="demo-tag">Démo</span>
+      }
+    </div>
+
+    <div class="head">
+      <h3>
+        <a class="stretched" [routerLink]="['/professionals', pro().id]">{{ pro().businessName }}</a>
+      </h3>
+      @if (pro().reviewCount > 0) {
+        <span class="rating" [attr.aria-label]="'Note ' + (pro().averageRating | number:'1.1-1') + ' sur 5, ' + pro().reviewCount + ' avis'">
+          <app-icon name="star" [size]="13" [filled]="true" />
+          {{ pro().averageRating | number:'1.1-1' }}
+          <small>({{ pro().reviewCount }})</small>
+        </span>
+      } @else {
+        <span class="badge badge-new">Nouveau</span>
+      }
+    </div>
+
+    @if (!compact()) {
+      @if (pro().interventionCities.length > 1) {
+        <p class="meta">Se déplace à {{ pro().interventionCities.join(' · ') }}</p>
+      }
+
+      @if (pro().categories.length > 1) {
+        <div class="tags">
+          @for (cat of pro().categories; track cat) {
+            <span class="badge">{{ cat }}</span>
+          }
+        </div>
+      }
+
+      @if (pro().description) {
+        <p class="desc">{{ pro().description }}</p>
+      }
+    }
+
+    <div class="footer">
+      <div class="price">
+        @if (pro().startingPrice != null) {
+          <span>À partir de</span>
+          <strong>{{ pro().startingPrice | number:'1.0-0' }} DH</strong>
+        } @else {
+          <span>Tarification</span>
+          <strong>Sur devis</strong>
+        }
+      </div>
+      <span class="go" aria-hidden="true">
+        Voir la fiche
+        <app-icon name="arrow-right" [size]="15" />
+      </span>
+    </div>
+  </div>
+</article>

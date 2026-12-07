@@ -1,7 +1,18 @@
-import { Component, ElementRef, HostListener, effect, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+
+export interface ConfirmDialogConfig {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: 'danger' | 'accent';
+  onConfirm: () => void;
+}
 
 @Component({
   selector: 'app-confirm-dialog',
+  host: {
+    '(document:keydown.escape)': 'onEscape()'
+  },
   template: `
     @if (open()) {
       <div class="cd-backdrop" (click)="onBackdropClick($event)">
@@ -104,12 +115,11 @@ export class ConfirmDialogComponent {
   constructor() {
     effect(() => {
       if (this.open()) {
-        queueMicrotask(() => this.dialogBox()?.nativeElement.focus());
+        setTimeout(() => this.dialogBox()?.nativeElement.focus());
       }
     });
   }
 
-  @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.open()) {
       this.cancelled.emit();

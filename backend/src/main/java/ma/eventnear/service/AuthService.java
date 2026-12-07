@@ -5,7 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import ma.eventnear.domain.entity.PasswordResetToken;
 import ma.eventnear.domain.entity.User;
 import ma.eventnear.domain.enums.UserRole;
-import ma.eventnear.dto.auth.AccountDtos.*;
+import ma.eventnear.dto.auth.AccountDtos.ChangePasswordRequest;
+import ma.eventnear.dto.auth.AccountDtos.ForgotPasswordRequest;
+import ma.eventnear.dto.auth.AccountDtos.ResetPasswordRequest;
+import ma.eventnear.dto.auth.AccountDtos.UpdateProfileRequest;
 import ma.eventnear.dto.auth.AuthResponse;
 import ma.eventnear.dto.auth.LoginRequest;
 import ma.eventnear.dto.auth.RegisterRequest;
@@ -26,7 +29,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static ma.eventnear.service.ServiceSupport.trimOrNull;
@@ -89,18 +93,15 @@ public class AuthService {
     @Transactional
     public UserResponse updateProfile(String email, UpdateProfileRequest request) {
         User user = serviceSupport.requireUser(email);
-
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
         user.setPhone(trimOrNull(request.phone()));
-
         return UserResponse.from(userRepository.save(user));
     }
 
     @Transactional
     public void changePassword(String email, ChangePasswordRequest request) {
         User user = serviceSupport.requireUser(email);
-
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Le mot de passe actuel est incorrect");
         }
@@ -111,22 +112,29 @@ public class AuthService {
 
     @Transactional
     public void requestPasswordReset(ForgotPasswordRequest request) {
-        userRepository.findByEmailIgnoreCase(request.email().trim()).ifPresent(user -> {
-            if (!Boolean.TRUE.equals(user.getActive())) {
-                return;
-            }
-            Instant now = Instant.now();
-            resetTokenRepository.findByUserIdAndUsedAtIsNull(user.getId())
-                    .forEach(existing -> existing.setUsedAt(now));
+        Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(request.email().trim());
+        if (optionalUser.isEmpty()) {
+            return;
+        }
 
-            String rawToken = UUID.randomUUID().toString().replace("-", "");
-            resetTokenRepository.save(PasswordResetToken.builder()
-                    .user(user)
-                    .tokenHash(sha256(rawToken))
-                    .expiresAt(now.plus(30, ChronoUnit.MINUTES))
-                    .build());
-            log.debug("Token de réinitialisation généré pour {} (expiration 30 min)", user.getEmail());
-        });
+        User user = optionalUser.get();
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            return;
+        }
+
+        Instant now = Instant.now();
+        List<PasswordResetToken> previousTokens = resetTokenRepository.findByUserIdAndUsedAtIsNull(user.getId());
+        for (PasswordResetToken existing : previousTokens) {
+            existing.setUsedAt(now);
+        }
+
+        String rawToken = UUID.randomUUID().toString().replace("-", "");
+        resetTokenRepository.save(PasswordResetToken.builder()
+                .user(user)
+                .tokenHash(sha256(rawToken))
+                .expiresAt(now.plus(30, ChronoUnit.MINUTES))
+                .build());
+        log.debug("Token de réinitialisation généré pour {} (expiration 30 min)", user.getEmail());
     }
 
     @Transactional
@@ -142,6 +150,7 @@ public class AuthService {
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Compte désactivé");
         }
+
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
 
@@ -153,7 +162,11 @@ public class AuthService {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

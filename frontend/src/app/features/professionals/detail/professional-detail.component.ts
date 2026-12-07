@@ -1,5 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,6 +9,7 @@ import { PlannerService } from '../../../core/services/planner.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
+  Availability,
   AvailabilityStatus,
   PriceType,
   ProfessionalCard,
@@ -17,13 +17,11 @@ import {
   ServiceOffering
 } from '../../../core/models/professional.models';
 import { EventItem } from '../../../core/models/event.models';
+import { IconComponent } from '../../../shared/components/icon.component';
+import { LightboxPhoto, PhotoLightboxComponent } from '../../../shared/components/photo-lightbox.component';
 import { ProCardComponent } from '../../../shared/components/pro-card.component';
-import { formatAmount, getInitials, todayIso } from '../../../core/utils/formatters';
-
-interface GalleryPhoto {
-  url: string;
-  caption: string;
-}
+import { extractApiError } from '../../../core/utils/api-error.util';
+import { formatAmount, formatLongDate, formatPriceType, getInitials, todayIso } from '../../../core/utils/formatters';
 
 interface CalendarCell {
   iso: string;
@@ -41,18 +39,12 @@ interface RatingBar {
 
 @Component({
   selector: 'app-professional-detail',
-  imports: [RouterLink, DatePipe, DecimalPipe, FormsModule, ProCardComponent],
-  host: {
-    '(document:keydown.escape)': 'closeLightbox()',
-    '(document:keydown.arrowleft)': 'prevLightbox()',
-    '(document:keydown.arrowright)': 'nextLightbox()'
-  },
+  imports: [RouterLink, DatePipe, DecimalPipe, FormsModule, IconComponent, PhotoLightboxComponent, ProCardComponent],
   templateUrl: './professional-detail.component.html',
   styleUrl: './professional-detail.component.css'
 })
 export class ProfessionalDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly proService = inject(ProfessionalService);
   private readonly favoriteService = inject(FavoriteService);
   private readonly eventService = inject(EventService);
@@ -83,30 +75,37 @@ export class ProfessionalDetailComponent implements OnInit {
   protected readonly weekdays = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'] as const;
   protected readonly starScale = [1, 2, 3, 4, 5] as const;
 
-  readonly formatAmount = formatAmount;
-  private readonly monthFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
-  private readonly shortDateFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  private readonly longDateFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  protected readonly formatAmount = formatAmount;
+  protected readonly formatLongDate = formatLongDate;
+  protected readonly formatPriceType = formatPriceType;
+
   private readonly todayDate = new Date();
-  private readonly todayIso = todayIso();
+  private readonly todayIsoStr = todayIso();
 
   protected readonly orderedServices = computed<ServiceOffering[]>(() =>
     [...(this.pro()?.services ?? [])].sort((a, b) => a.id - b.id)
   );
 
+  protected readonly includedItemsByService = computed<Map<number, string[]>>(() => {
+    const map = new Map<number, string[]>();
+    for (const service of this.orderedServices()) {
+      map.set(service.id, parseIncludedItems(service.description));
+    }
+    return map;
+  });
+
   protected readonly primaryCategory = computed(() => this.orderedServices()[0]?.categoryName ?? '');
   protected readonly primaryCategoryId = computed(() => this.orderedServices()[0]?.categoryId ?? null);
 
-  protected readonly galleryPhotos = computed<GalleryPhoto[]>(() => {
-    const services = this.orderedServices();
+  protected readonly galleryPhotos = computed<LightboxPhoto[]>(() => {
     const seen = new Set<string>();
-    const photos: GalleryPhoto[] = [];
-    for (const s of services) {
-      for (const img of s.images ?? []) {
+    const photos: LightboxPhoto[] = [];
+    for (const service of this.orderedServices()) {
+      for (const img of service.images ?? []) {
         const resolved = this.proService.resolveImageUrl(img.imageUrl);
         if (resolved && !seen.has(resolved)) {
           seen.add(resolved);
-          photos.push({ url: resolved, caption: s.title });
+          photos.push({ url: resolved, caption: service.title });
         }
       }
     }
@@ -125,15 +124,15 @@ export class ProfessionalDetailComponent implements OnInit {
       const main = this.formatPriceMain(picked.priceType, picked.minPrice, picked.maxPrice);
       return picked.priceType === 'PER_GUEST' ? `${main} / invité` : main;
     }
-    const services = this.pro()?.services ?? [];
-    const priced = services
+
+    const priced = (this.pro()?.services ?? [])
       .filter((s) => s.minPrice != null)
       .sort((a, b) => Number(a.minPrice) - Number(b.minPrice));
     if (priced.length === 0) return 'Sur devis';
-    const first = priced[0];
-    const amt = formatAmount(Number(first.minPrice));
-    if (first.priceType === 'PER_GUEST') return `${amt} DH / invité`;
-    return `À partir de ${amt} DH`;
+
+    const lowest = priced[0];
+    const amount = formatAmount(Number(lowest.minPrice));
+    return lowest.priceType === 'PER_GUEST' ? `${amount} DH / invité` : `À partir de ${amount} DH`;
   });
 
   protected readonly estimatorTargetOffer = computed<ServiceOffering | null>(() => {
@@ -153,20 +152,24 @@ export class ProfessionalDetailComponent implements OnInit {
   protected readonly estimatorTotalMin = computed<number>(() => {
     const offer = this.estimatorTargetOffer();
     if (!offer || offer.minPrice == null) return 0;
-    const base = offer.priceType === 'PER_GUEST'
-      ? Number(offer.minPrice) * this.estimatorGuests()
-      : Number(offer.minPrice);
+    const base =
+      offer.priceType === 'PER_GUEST'
+        ? Number(offer.minPrice) * this.estimatorGuests()
+        : Number(offer.minPrice);
     return Math.round(base + this.estimatorTravelFee());
   });
 
   protected readonly estimatorTotalLabel = computed<string>(() => {
     const offer = this.estimatorTargetOffer();
     if (!offer || offer.minPrice == null) return 'Sur devis';
+
     const minTotal = this.estimatorTotalMin();
-    if (offer.maxPrice != null && (offer.priceType === 'PER_GUEST' || offer.priceType === 'INDICATIVE' || offer.priceType === 'STARTING_FROM')) {
-      const maxBase = offer.priceType === 'PER_GUEST'
-        ? Number(offer.maxPrice) * this.estimatorGuests()
-        : Number(offer.maxPrice);
+    const hasRange = offer.maxPrice != null && offer.priceType !== 'FIXED';
+    if (hasRange) {
+      const maxBase =
+        offer.priceType === 'PER_GUEST'
+          ? Number(offer.maxPrice) * this.estimatorGuests()
+          : Number(offer.maxPrice);
       const maxTotal = Math.round(maxBase + this.estimatorTravelFee());
       return `${formatAmount(minTotal)} - ${formatAmount(maxTotal)} DH`;
     }
@@ -180,11 +183,7 @@ export class ProfessionalDetailComponent implements OnInit {
     const total = reviews.length;
     return [5, 4, 3, 2, 1].map((stars) => {
       const count = reviews.filter((r) => r.rating === stars).length;
-      return {
-        stars,
-        count,
-        percent: total > 0 ? Math.round((count / total) * 100) : 0
-      };
+      return { stars, count, percent: total > 0 ? Math.round((count / total) * 100) : 0 };
     });
   });
 
@@ -201,86 +200,32 @@ export class ProfessionalDetailComponent implements OnInit {
     return hit?.status ?? null;
   });
 
-  protected readonly calendarMonthLabel = computed(() => this.monthFormatter.format(this.calendarBase()));
-
   protected readonly isCurrentMonth = computed(() => {
     const base = this.calendarBase();
     return base.getFullYear() === this.todayDate.getFullYear() && base.getMonth() === this.todayDate.getMonth();
   });
 
   protected readonly calendarLeadingPads = computed(() => {
-    const firstDay = this.calendarBase().getDay();
-    return Array.from({ length: (firstDay + 6) % 7 }, (_, i) => i);
+    const firstWeekday = this.calendarBase().getDay();
+    const mondayOffset = (firstWeekday + 6) % 7;
+    return Array.from({ length: mondayOffset }, (_, i) => i);
   });
 
-  protected readonly calendarDays = computed<CalendarCell[]>(() => {
-    const base = this.calendarBase();
-    const year = base.getFullYear();
-    const month = base.getMonth();
-    const daysCount = new Date(year, month + 1, 0).getDate();
-    const unavailable = new Map<string, AvailabilityStatus>();
-    for (const item of this.pro()?.upcomingUnavailableDates ?? []) {
-      unavailable.set(item.unavailableDate, item.status);
-    }
-
-    const cells: CalendarCell[] = [];
-    for (let day = 1; day <= daysCount; day++) {
-      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      cells.push({
-        iso,
-        day,
-        isPast: iso < this.todayIso,
-        isToday: iso === this.todayIso,
-        unavailableStatus: unavailable.get(iso) ?? null
-      });
-    }
-    return cells;
-  });
+  protected readonly calendarDays = computed<CalendarCell[]>(() =>
+    buildCalendarCells(this.calendarBase(), this.todayIsoStr, this.pro()?.upcomingUnavailableDates ?? [])
+  );
 
   ngOnInit(): void {
-    this.route.paramMap
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((params) => {
-        const id = Number(params.get('id'));
-        if (!id) return;
+    this.route.paramMap.subscribe((params) => {
+      const id = Number(params.get('id'));
+      if (id) {
         this.loadProfile(id);
-      });
-  }
-
-  private loadProfile(id: number): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.lightboxIndex.set(null);
-    this.selectedCalendarDate.set(null);
-    this.selectedOfferId.set('');
-    this.relatedPros.set([]);
-    this.resetToCurrentMonth();
-
-    this.proService.getPublicDetail(id).subscribe({
-      next: (data) => {
-        this.pro.set(data);
-        this.estimatorCityId.set(data.primaryCityId);
-        this.loading.set(false);
-        this.proService.search({ cityId: data.primaryCityId, sortBy: 'score' }).subscribe({
-          next: (list) => this.relatedPros.set(list.filter((item) => item.id !== data.id).slice(0, 3)),
-          error: () => {}
-        });
-        if (this.auth.userRole() === 'ORGANIZER') {
-          this.favoriteService.list().subscribe({
-            next: (favs) => this.isFavorite.set(favs.some((f) => f.id === id)),
-            error: () => {}
-          });
-          this.eventService.listMyEvents().subscribe({
-            next: (events) => this.myEvents.set(events),
-            error: () => {}
-          });
-        }
-      },
-      error: (err) => {
-        this.error.set(err?.error?.message ?? 'Prestataire introuvable.');
-        this.loading.set(false);
       }
     });
+  }
+
+  includedItemsFor(serviceId: number): string[] {
+    return this.includedItemsByService().get(serviceId) ?? [];
   }
 
   scrollToSection(id: string): void {
@@ -288,10 +233,9 @@ export class ProfessionalDetailComponent implements OnInit {
   }
 
   formatLocation(city: string, address?: string | null): string {
-    if (!address || !address.trim()) return city;
-    const cleanAddr = address.trim();
-    const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (norm(cleanAddr).includes(norm(city))) {
+    const cleanAddr = address?.trim();
+    if (!cleanAddr) return city;
+    if (normalizeText(cleanAddr).includes(normalizeText(city))) {
       return cleanAddr;
     }
     return `${cleanAddr}, ${city}`;
@@ -299,35 +243,8 @@ export class ProfessionalDetailComponent implements OnInit {
 
   formatPhone(phone: string): string {
     const digits = phone.replace(/\D/g, '');
-    if (digits.length === 10) {
-      return digits.replace(/(\d{2})(?=\d)/g, '$1 ').trim();
-    }
-    return phone;
-  }
-
-  extractIncludedItems(desc?: string | null): string[] {
-    if (!desc || desc.length > 240) return [];
-    const cleaned = desc.trim().replace(/\.$/, '');
-    const rawParts = cleaned
-      .split(/,(?!\d)\s*/)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 3);
-
-    const parts: string[] = [];
-    rawParts.forEach((seg, idx) => {
-      if (idx === rawParts.length - 1 && /\s+et\s+/i.test(seg)) {
-        const pair = seg.split(/\s+et\s+/i).map((s) => s.trim());
-        if (pair.length === 2 && pair[0].split(/\s+/).length >= 2 && pair[1].split(/\s+/).length >= 2) {
-          parts.push(pair[0], pair[1]);
-          return;
-        }
-      }
-      parts.push(seg);
-    });
-
-    const filtered = parts.filter((s) => s.length >= 3 && s.length <= 68);
-    if (filtered.length < 3 || filtered.length > 8) return [];
-    return filtered.map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+    if (digits.length !== 10) return phone;
+    return `${digits.slice(0, 2)} ${digits.slice(2, 4)} ${digits.slice(4, 6)} ${digits.slice(6, 8)} ${digits.slice(8, 10)}`;
   }
 
   shiftMonth(delta: number): void {
@@ -363,24 +280,6 @@ export class ProfessionalDetailComponent implements OnInit {
     return d && m && y ? `${d}/${m}/${y}` : iso;
   }
 
-  formatShortDate(iso: string): string {
-    const [y, m, d] = iso.split('-').map(Number);
-    if (!y || !m || !d) return iso;
-    return this.shortDateFormatter.format(new Date(y, m - 1, d));
-  }
-
-  formatLongDate(iso: string): string {
-    const [y, m, d] = iso.split('-').map(Number);
-    if (!y || !m || !d) return iso;
-    return this.longDateFormatter.format(new Date(y, m - 1, d));
-  }
-
-  formatReviewMonth(iso: string): string {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) return '';
-    return this.monthFormatter.format(parsed);
-  }
-
   initialsOf(name: string): string {
     return getInitials(name, 'U');
   }
@@ -399,24 +298,6 @@ export class ProfessionalDetailComponent implements OnInit {
     this.lightboxIndex.set(idx >= 0 ? idx : 0);
   }
 
-  closeLightbox(): void {
-    this.lightboxIndex.set(null);
-  }
-
-  prevLightbox(): void {
-    const current = this.lightboxIndex();
-    const total = this.galleryPhotos().length;
-    if (current === null || total < 2) return;
-    this.lightboxIndex.set((current - 1 + total) % total);
-  }
-
-  nextLightbox(): void {
-    const current = this.lightboxIndex();
-    const total = this.galleryPhotos().length;
-    if (current === null || total < 2) return;
-    this.lightboxIndex.set((current + 1) % total);
-  }
-
   pickServiceForQuote(service: ServiceOffering): void {
     const id = String(service.id);
     if (this.selectedOfferId() === id) {
@@ -427,7 +308,7 @@ export class ProfessionalDetailComponent implements OnInit {
     if (service.minPrice != null && service.priceType !== 'PER_GUEST') {
       this.budgetHint = Number(service.minPrice);
     }
-    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+    if (window.innerWidth <= 960) {
       this.scrollToSection('quote-panel');
     }
   }
@@ -442,16 +323,14 @@ export class ProfessionalDetailComponent implements OnInit {
   }
 
   copyShareLink(): void {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href).then(
-        () => {
-          this.linkCopied.set(true);
-          this.toast.success('Lien de la fiche copié.');
-          setTimeout(() => this.linkCopied.set(false), 2200);
-        },
-        () => this.toast.info(window.location.href)
-      );
-    }
+    navigator.clipboard?.writeText(window.location.href).then(
+      () => {
+        this.linkCopied.set(true);
+        this.toast.success('Lien de la fiche copié.');
+        setTimeout(() => this.linkCopied.set(false), 2200);
+      },
+      () => this.toast.info(window.location.href)
+    );
   }
 
   onSelectEvent(eventId: string): void {
@@ -466,9 +345,9 @@ export class ProfessionalDetailComponent implements OnInit {
         this.estimatorCityId.set(ev.cityId);
       }
     }
-    const services = this.selectedEventServices();
-    const proCatIds = new Set((this.pro()?.services ?? []).map((s) => s.categoryId));
-    const matched = services.find((srv) => proCatIds.has(srv.categoryId));
+
+    const proCategoryIds = new Set((this.pro()?.services ?? []).map((s) => s.categoryId));
+    const matched = this.selectedEventServices().find((srv) => proCategoryIds.has(srv.categoryId));
     this.selectedEventServiceId = matched ? String(matched.id) : '';
   }
 
@@ -482,7 +361,7 @@ export class ProfessionalDetailComponent implements OnInit {
     this.selectedOfferId.set(String(offer.id));
     this.budgetHint = this.estimatorTotalMin();
     this.toast.info(`Estimation de ${formatAmount(this.budgetHint)} DH appliquée au devis.`);
-    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+    if (window.innerWidth <= 960) {
       this.scrollToSection('quote-panel');
     }
   }
@@ -512,7 +391,7 @@ export class ProfessionalDetailComponent implements OnInit {
       },
       error: (err) => {
         this.submittingQuote.set(false);
-        this.toast.error(err?.error?.message ?? "Erreur lors de l'envoi de la demande.");
+        this.toast.error(extractApiError(err, "Erreur lors de l'envoi de la demande."));
       }
     });
   }
@@ -521,14 +400,20 @@ export class ProfessionalDetailComponent implements OnInit {
     const current = this.pro();
     if (!current) return;
     if (this.isFavorite()) {
-      this.favoriteService.remove(current.id).subscribe(() => {
-        this.isFavorite.set(false);
-        this.toast.info('Retiré de vos favoris.');
+      this.favoriteService.remove(current.id).subscribe({
+        next: () => {
+          this.isFavorite.set(false);
+          this.toast.info('Retiré de vos favoris.');
+        },
+        error: (err) => this.toast.error(extractApiError(err, 'Impossible de retirer ce favori.'))
       });
     } else {
-      this.favoriteService.add(current.id).subscribe(() => {
-        this.isFavorite.set(true);
-        this.toast.success('Ajouté à vos favoris.');
+      this.favoriteService.add(current.id).subscribe({
+        next: () => {
+          this.isFavorite.set(true);
+          this.toast.success('Ajouté à vos favoris.');
+        },
+        error: (err) => this.toast.error(extractApiError(err, "Impossible d'ajouter ce favori."))
       });
     }
   }
@@ -540,22 +425,112 @@ export class ProfessionalDetailComponent implements OnInit {
   formatPriceMain(type: PriceType, min?: number | null, max?: number | null): string {
     if (type === 'ON_QUOTE' || min === null || min === undefined) return 'Sur devis';
     const minStr = formatAmount(min);
-    if (type === 'PER_GUEST') {
-      return max ? `${minStr} - ${formatAmount(max)} DH` : `${minStr} DH`;
+    if (max && type !== 'FIXED') {
+      return `${minStr} - ${formatAmount(max)} DH`;
     }
-    if (type === 'INDICATIVE' && max) return `${minStr} - ${formatAmount(max)} DH`;
-    if (type === 'STARTING_FROM' && max) return `${minStr} - ${formatAmount(max)} DH`;
     return `${minStr} DH`;
   }
 
-  formatPriceType(type: PriceType): string {
-    const labels: Record<PriceType, string> = {
-      FIXED: 'Prix fixe',
-      PER_GUEST: 'par invité',
-      STARTING_FROM: 'à partir de',
-      INDICATIVE: 'tarif indicatif',
-      ON_QUOTE: 'personnalisé'
-    };
-    return labels[type];
+  private loadProfile(id: number): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.lightboxIndex.set(null);
+    this.selectedCalendarDate.set(null);
+    this.selectedOfferId.set('');
+    this.relatedPros.set([]);
+    this.resetToCurrentMonth();
+
+    this.proService.getPublicDetail(id).subscribe({
+      next: (data) => {
+        this.pro.set(data);
+        this.estimatorCityId.set(data.primaryCityId);
+        this.loading.set(false);
+        this.loadRelatedAndOrganizerContext(data);
+      },
+      error: (err) => {
+        this.error.set(extractApiError(err, 'Prestataire introuvable.'));
+        this.loading.set(false);
+      }
+    });
   }
+
+  private loadRelatedAndOrganizerContext(data: ProfessionalDetail): void {
+    this.proService.search({ cityId: data.primaryCityId, sortBy: 'score' }).subscribe({
+      next: (list) => this.relatedPros.set(list.filter((item) => item.id !== data.id).slice(0, 3)),
+      error: () => {}
+    });
+
+    if (this.auth.userRole() !== 'ORGANIZER') return;
+
+    this.favoriteService.list().subscribe({
+      next: (favs) => this.isFavorite.set(favs.some((f) => f.id === data.id)),
+      error: () => {}
+    });
+    this.eventService.listMyEvents().subscribe({
+      next: (events) => this.myEvents.set(events),
+      error: () => {}
+    });
+  }
+}
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Découpe une courte description en liste de points inclus (3 à 8 éléments). */
+function parseIncludedItems(desc?: string | null): string[] {
+  if (!desc || desc.length > 240) return [];
+  const rawParts = desc
+    .trim()
+    .replace(/\.$/, '')
+    .split(', ')
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 3);
+
+  const items: string[] = [];
+  for (let i = 0; i < rawParts.length; i++) {
+    const segment = rawParts[i];
+    const isLast = i === rawParts.length - 1;
+    if (isLast && segment.toLowerCase().includes(' et ')) {
+      const pair = segment.split(/\s+et\s+/i).map((s) => s.trim());
+      if (pair.length === 2 && pair[0].includes(' ') && pair[1].includes(' ')) {
+        items.push(pair[0], pair[1]);
+        continue;
+      }
+    }
+    items.push(segment);
+  }
+
+  const valid = items.filter((s) => s.length >= 3 && s.length <= 68);
+  if (valid.length < 3 || valid.length > 8) return [];
+  return valid.map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+}
+
+/** Construit les cases journalières d'un mois pour le calendrier de disponibilité. */
+function buildCalendarCells(
+  base: Date,
+  todayIsoStr: string,
+  unavailableDates: Availability[]
+): CalendarCell[] {
+  const year = base.getFullYear();
+  const month = base.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const statusByDate = new Map<string, AvailabilityStatus>();
+  for (const item of unavailableDates) {
+    statusByDate.set(item.unavailableDate, item.status);
+  }
+
+  const cells: CalendarCell[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({
+      iso,
+      day,
+      isPast: iso < todayIsoStr,
+      isToday: iso === todayIsoStr,
+      unavailableStatus: statusByDate.get(iso) ?? null
+    });
+  }
+  return cells;
 }

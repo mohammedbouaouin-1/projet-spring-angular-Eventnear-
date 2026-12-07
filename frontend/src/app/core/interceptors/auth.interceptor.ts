@@ -7,7 +7,6 @@ import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 
 const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'];
-let handlingSessionExpiry = false;
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
@@ -15,7 +14,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
 
   const isApiCall = req.url.startsWith(environment.apiUrl);
-  const isPublicAuth = PUBLIC_AUTH_PATHS.some((p) => req.url.includes(p));
+  const isPublicAuth = PUBLIC_AUTH_PATHS.some((path) => req.url.includes(path));
   const token = isApiCall && !isPublicAuth ? authService.getToken() : null;
 
   const authReq = token
@@ -24,15 +23,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((err) => {
-      if (isApiCall && !isPublicAuth && err.status === 401 && !handlingSessionExpiry) {
-        handlingSessionExpiry = true;
+      if (isApiCall && !isPublicAuth && err.status === 401 && authService.isAuthenticated()) {
         const currentUrl = router.url;
         const returnUrl = currentUrl && !currentUrl.startsWith('/login') ? currentUrl : undefined;
         authService.logout('/login', returnUrl ? { returnUrl } : undefined);
         toast.info('Votre session a expiré. Veuillez vous reconnecter.');
-        setTimeout(() => {
-          handlingSessionExpiry = false;
-        }, 1200);
       }
       return throwError(() => err);
     })

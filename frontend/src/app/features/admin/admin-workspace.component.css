@@ -63,6 +63,9 @@
   padding: 1.25rem; border-radius: 16px;
   display: flex; flex-direction: column; gap: 0.65rem;
 }
+.sk-kpi-sm { height: 12px; width: 48%; }
+.sk-kpi-lg { height: 28px; width: 36%; }
+.sk-kpi-sub { height: 11px; width: 65%; }
 
 .overview-split {
   display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; align-items: stretch;

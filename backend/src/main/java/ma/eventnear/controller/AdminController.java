@@ -1,7 +1,5 @@
 package ma.eventnear.controller;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import ma.eventnear.dto.admin.AdminDtos.*;
@@ -18,37 +16,31 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@Tag(name = "Administration", description = "Validation des professionnels, référentiels, modération et statistiques")
 public class AdminController {
 
     private final AdminService adminService;
 
     @GetMapping("/stats")
-    @Operation(summary = "Statistiques globales de la plateforme")
     public GlobalStatsResponse getStats() {
         return adminService.getGlobalStats();
     }
 
     @GetMapping("/users")
-    @Operation(summary = "Lister les utilisateurs")
     public List<UserResponse> listUsers() {
         return adminService.listUsers();
     }
 
     @PatchMapping("/users/{userId}/toggle-active")
-    @Operation(summary = "Activer ou désactiver un compte utilisateur")
     public UserResponse toggleUser(Authentication auth, @PathVariable Long userId) {
         return adminService.toggleUserActive(auth.getName(), userId);
     }
 
     @GetMapping("/professionals")
-    @Operation(summary = "Lister tous les profils professionnels")
     public List<AdminProfessionalItem> listProfessionals() {
         return adminService.listProfessionals();
     }
 
     @PatchMapping("/professionals/{professionalId}/verify")
-    @Operation(summary = "Valider ou rejeter un profil professionnel")
     public AdminProfessionalItem verifyProfessional(
             Authentication auth,
             @PathVariable Long professionalId,
@@ -58,13 +50,11 @@ public class AdminController {
     }
 
     @GetMapping("/reviews")
-    @Operation(summary = "Lister tous les avis pour modération")
     public List<ReviewResponse> listReviews() {
         return adminService.listAllReviews();
     }
 
     @PatchMapping("/reviews/{reviewId}/moderate")
-    @Operation(summary = "Modérer un avis (PUBLISHED, FLAGGED, HIDDEN)")
     public ReviewResponse moderateReview(
             @PathVariable Long reviewId,
             @Valid @RequestBody ModerateReviewRequest request

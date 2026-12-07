@@ -1,0 +1,115 @@
+<div class="container auth-shell">
+  <div class="auth-split card">
+    <div class="auth-aside" [class.pro-mode]="isProMode()">
+      @if (isProMode()) {
+        <span class="aside-badge">Espace Prestataire</span>
+        <h2>Développez votre visibilité</h2>
+        <p>Présentez votre vitrine, vos formules en dirhams et vos disponibilités auprès d'organisateurs à Fès et au Maroc.</p>
+        <ul>
+          <li>Fiche publique soignée avec galerie photos</li>
+          <li>Devis structurés sans commission cachée</li>
+          <li>Calendrier connecté à vos réservations confirmées</li>
+        </ul>
+        <a routerLink="/devenir-prestataire" class="aside-link">Découvrir les avantages prestataire</a>
+      } @else {
+        <span class="aside-badge">Inscription gratuite</span>
+        <h2>Organisez en toute sérénité</h2>
+        <p>Mariage, fiançailles, réception ou séminaire : centralisez vos besoins, vos devis et votre budget au même endroit.</p>
+        <ul>
+          <li>Comparez des propositions claires en dirhams</li>
+          <li>Vérifiez les disponibilités réelles à votre date</li>
+          <li>Suivez vos dépenses dans l'Event Planner</li>
+        </ul>
+      }
+    </div>
+
+    <div class="auth-form-pane">
+      <h1>Créer un compte</h1>
+      <p class="subtitle">Choisissez votre profil pour démarrer</p>
+
+      @if (errorMessage()) {
+        <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <div class="role-toggle" role="group" aria-label="Type de compte">
+          <button
+            type="button"
+            class="role-btn"
+            [class.active]="!isProMode()"
+            [attr.aria-pressed]="!isProMode()"
+            (click)="setRole('ORGANIZER')"
+          >
+            <strong>Organisateur</strong>
+            <span>J'organise un événement</span>
+          </button>
+          <button
+            type="button"
+            class="role-btn"
+            [class.active]="isProMode()"
+            [attr.aria-pressed]="isProMode()"
+            (click)="setRole('PROFESSIONAL')"
+          >
+            <strong>Professionnel</strong>
+            <span>Je propose mes services</span>
+          </button>
+        </div>
+
+        <div class="row-2">
+          <div class="form-group">
+            <label for="firstName">Prénom</label>
+            <input id="firstName" type="text" formControlName="firstName" class="form-control" placeholder="Salma" autocomplete="given-name" />
+          </div>
+          <div class="form-group">
+            <label for="lastName">Nom</label>
+            <input id="lastName" type="text" formControlName="lastName" class="form-control" placeholder="Bennani" autocomplete="family-name" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input id="email" type="email" formControlName="email" class="form-control" placeholder="salma@email.com" autocomplete="email" inputmode="email" />
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Téléphone (optionnel)</label>
+          <input id="phone" type="tel" formControlName="phone" class="form-control" placeholder="06 XX XX XX XX" autocomplete="tel" />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Mot de passe (8 caractères min.)</label>
+          <div class="pw-wrap">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              formControlName="password"
+              class="form-control"
+              placeholder="••••••••"
+              autocomplete="new-password"
+            />
+            <button
+              type="button"
+              class="pw-toggle"
+              (click)="showPassword.set(!showPassword())"
+              [attr.aria-label]="showPassword() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+              [attr.aria-pressed]="showPassword()"
+            >
+              <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="18" />
+            </button>
+          </div>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <span class="error-text">Le mot de passe doit contenir au moins 8 caractères.</span>
+          }
+        </div>
+
+        <button type="submit" class="btn btn-accent full-width submit-btn" [disabled]="loading()">
+          {{ loading() ? 'Création du compte...' : (isProMode() ? 'Créer mon compte prestataire' : 'Créer mon compte') }}
+        </button>
+      </form>
+
+      <p class="footer-link">
+        Déjà inscrit ? <a routerLink="/login">Se connecter</a>
+      </p>
+    </div>
+  </div>
+</div>

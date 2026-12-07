@@ -60,7 +60,9 @@ public class Proposal {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.status == null) this.status = ProposalStatus.PENDING;
+        if (this.status == null) {
+            this.status = ProposalStatus.PENDING;
+        }
     }
 
     @PreUpdate

@@ -53,7 +53,9 @@ public class EventService {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.status == null) this.status = EventServiceStatus.TO_SEARCH;
+        if (this.status == null) {
+            this.status = EventServiceStatus.TO_SEARCH;
+        }
     }
 
     @PreUpdate

@@ -88,10 +88,18 @@ public class ProfessionalProfile {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.verificationStatus == null) this.verificationStatus = VerificationStatus.PENDING;
-        if (this.averageRating == null) this.averageRating = BigDecimal.ZERO;
-        if (this.reviewCount == null) this.reviewCount = 0;
-        if (this.isDemo == null) this.isDemo = false;
+        if (this.verificationStatus == null) {
+            this.verificationStatus = VerificationStatus.PENDING;
+        }
+        if (this.averageRating == null) {
+            this.averageRating = BigDecimal.ZERO;
+        }
+        if (this.reviewCount == null) {
+            this.reviewCount = 0;
+        }
+        if (this.isDemo == null) {
+            this.isDemo = false;
+        }
     }
 
     @PreUpdate

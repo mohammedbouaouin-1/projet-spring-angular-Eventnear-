@@ -70,7 +70,9 @@ public class Event {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
-        if (this.status == null) this.status = EventStatus.PLANNING;
+        if (this.status == null) {
+            this.status = EventStatus.PLANNING;
+        }
     }
 
     @PreUpdate

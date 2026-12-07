@@ -8,6 +8,7 @@ import ma.eventnear.domain.enums.EventStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 public record EventResponse(
@@ -46,6 +47,11 @@ public record EventResponse(
     }
 
     public static EventResponse from(Event event) {
+        List<EventServiceResponse> serviceResponses = new ArrayList<>();
+        for (EventService service : event.getServices()) {
+            serviceResponses.add(EventServiceResponse.from(service));
+        }
+
         return new EventResponse(
                 event.getId(),
                 event.getTitle(),
@@ -59,7 +65,7 @@ public record EventResponse(
                 event.getDescription(),
                 event.getStatus(),
                 event.getCreatedAt(),
-                event.getServices().stream().map(EventServiceResponse::from).toList()
+                serviceResponses
         );
     }
 }

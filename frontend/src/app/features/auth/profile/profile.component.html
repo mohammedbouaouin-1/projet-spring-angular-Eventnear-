@@ -1,0 +1,107 @@
+<div class="container profile-wrap">
+  <div class="account-head">
+    <div class="identity-row">
+      <span class="account-avatar" aria-hidden="true">{{ initials() }}</span>
+      <div>
+        <div class="name-line">
+          <h1>{{ auth.currentUser()?.firstName }} {{ auth.currentUser()?.lastName }}</h1>
+          <span class="badge badge-teal">{{ roleLabel() }}</span>
+        </div>
+        <p class="account-email">{{ auth.currentUser()?.email }}</p>
+      </div>
+    </div>
+
+    <a [routerLink]="auth.getDashboardRoute()" class="btn btn-outline btn-sm">
+      Retour à mon espace
+    </a>
+  </div>
+
+  <div class="grid-2">
+    <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="card panel">
+      <div class="panel-head">
+        <h2>Informations personnelles</h2>
+        <p class="muted">Ces coordonnées apparaissent dans vos échanges de devis et réservations.</p>
+      </div>
+
+      <div class="row-2">
+        <div class="form-group">
+          <label for="u-fn">Prénom *</label>
+          <input id="u-fn" type="text" formControlName="firstName" class="form-control" autocomplete="given-name" />
+        </div>
+        <div class="form-group">
+          <label for="u-ln">Nom *</label>
+          <input id="u-ln" type="text" formControlName="lastName" class="form-control" autocomplete="family-name" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="u-email">Adresse email</label>
+        <input id="u-email" type="email" class="form-control" [value]="auth.currentUser()?.email ?? ''" disabled />
+      </div>
+
+      <div class="form-group">
+        <label for="u-ph">Téléphone</label>
+        <input id="u-ph" type="tel" formControlName="phone" class="form-control" placeholder="06 XX XX XX XX" autocomplete="tel" />
+      </div>
+
+      <button type="submit" class="btn btn-accent" [disabled]="savingProfile()">
+        {{ savingProfile() ? 'Enregistrement...' : 'Enregistrer les modifications' }}
+      </button>
+    </form>
+
+    <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="card panel">
+      <input
+        type="email"
+        autocomplete="username"
+        [value]="auth.currentUser()?.email ?? ''"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        readonly
+      />
+      <div class="panel-head">
+        <h2>Sécurité du compte</h2>
+        <p class="muted">Utilisez un mot de passe d'au moins 8 caractères pour sécuriser votre accès.</p>
+      </div>
+
+      <div class="form-group">
+        <label for="u-cp">Mot de passe actuel *</label>
+        <div class="pw-wrap">
+          <input
+            id="u-cp"
+            [type]="showCurrent() ? 'text' : 'password'"
+            formControlName="currentPassword"
+            class="form-control"
+            autocomplete="current-password"
+          />
+          <button type="button" class="pw-toggle" (click)="showCurrent.set(!showCurrent())" [attr.aria-label]="showCurrent() ? 'Masquer' : 'Afficher'">
+            <app-icon [name]="showCurrent() ? 'eye-off' : 'eye'" [size]="17" />
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="u-np">Nouveau mot de passe (8 car. min.) *</label>
+        <div class="pw-wrap">
+          <input
+            id="u-np"
+            [type]="showNext() ? 'text' : 'password'"
+            formControlName="newPassword"
+            class="form-control"
+            autocomplete="new-password"
+          />
+          <button type="button" class="pw-toggle" (click)="showNext.set(!showNext())" [attr.aria-label]="showNext() ? 'Masquer' : 'Afficher'">
+            <app-icon [name]="showNext() ? 'eye-off' : 'eye'" [size]="17" />
+          </button>
+        </div>
+        @if (passwordForm.controls.newPassword.touched && passwordForm.controls.newPassword.invalid) {
+          <span class="error-text">Le nouveau mot de passe doit contenir au moins 8 caractères.</span>
+        }
+      </div>
+
+      <button type="submit" class="btn btn-primary" [disabled]="savingPassword()">
+        {{ savingPassword() ? 'Mise à jour...' : 'Mettre à jour le mot de passe' }}
+      </button>
+    </form>
+  </div>
+</div>
